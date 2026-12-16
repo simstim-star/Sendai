@@ -2,6 +2,7 @@
 
 #include "core/memory.h"
 #include "cubemap.h"
+#include "dx_helpers/cmd_list_helpers.h"
 #include "dx_helpers/desc_helpers.h"
 #include "error/error.h"
 #include "renderer.h"
@@ -67,9 +68,8 @@ R_SetupCubemapResources(R_Core *Renderer, R_Cubemap *const Cubemap, UINT Width, 
 	  .Color[2] = CUBEMAP_CLEAR_COLOR[2],
 	  .Color[3] = CUBEMAP_CLEAR_COLOR[3],
 	};
-	HRESULT hr = ID3D12Device_CreateCommittedResource(Renderer->Device, &DefaultHeapProperties, D3D12_HEAP_FLAG_NONE,
-													  &TextureDesc, D3D12_RESOURCE_STATE_COPY_DEST, &OptimizedClear,
-													  &IID_ID3D12Resource, &Cubemap->Resource);
+	HRESULT hr = ID3D12Device_CreateCommittedResource(Renderer->Device, &DefaultHeapProperties, D3D12_HEAP_FLAG_NONE, &TextureDesc,
+													  D3D12_RESOURCE_STATE_COPY_DEST, &OptimizedClear, &IID_ID3D12Resource, &Cubemap->Resource);
 	ExitIfFailed(hr);
 
 	D3D12_DESCRIPTOR_HEAP_DESC RTVHeapDesc = {0};
@@ -90,8 +90,7 @@ R_SetupCubemapResources(R_Core *Renderer, R_Cubemap *const Cubemap, UINT Width, 
 		  .Texture2DArray.FirstArraySlice = Face,
 		  .Texture2DArray.ArraySize = 1,
 		};
-		D3D12_CPU_DESCRIPTOR_HANDLE RTVHeapHandle =
-			M_CpuDescriptorHandle(Cubemap->DescriptorHeap, Face * Cubemap->RTVDescriptorSize);
+		D3D12_CPU_DESCRIPTOR_HANDLE RTVHeapHandle = M_CpuDescriptorHandle(Cubemap->DescriptorHeap, Face * Cubemap->RTVDescriptorSize);
 		ID3D12Device_CreateRenderTargetView(Renderer->Device, Cubemap->Resource, &RTVDesc, RTVHeapHandle);
 	}
 
@@ -108,16 +107,14 @@ R_SetupCubemapResources(R_Core *Renderer, R_Cubemap *const Cubemap, UINT Width, 
 	D3D12_HEAP_PROPERTIES UploadHeapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
 	D3D12_RESOURCE_DESC CBDesc = CD3DX12_RESOURCE_DESC_BUFFER(CBSize, D3D12_RESOURCE_FLAG_NONE, 0);
 
-	hr = ID3D12Device_CreateCommittedResource(Renderer->Device, &UploadHeapProps, D3D12_HEAP_FLAG_NONE, &CBDesc,
-											  D3D12_RESOURCE_STATE_GENERIC_READ, NULL, &IID_ID3D12Resource,
-											  &Cubemap->ConstantBufferUploadHeap);
+	hr = ID3D12Device_CreateCommittedResource(Renderer->Device, &UploadHeapProps, D3D12_HEAP_FLAG_NONE, &CBDesc, D3D12_RESOURCE_STATE_GENERIC_READ,
+											  NULL, &IID_ID3D12Resource, &Cubemap->ConstantBufferUploadHeap);
 
 	ID3D12Resource_Map(Cubemap->ConstantBufferUploadHeap, 0, NULL, (VOID **)&Cubemap->MappedCBVData);
 	D3D12_HEAP_PROPERTIES UploadHeap = {.Type = D3D12_HEAP_TYPE_UPLOAD};
 	D3D12_RESOURCE_DESC VertexBufferDesc = CD3DX12_RESOURCE_DESC_BUFFER(sizeof(CUBEMAP_VERTICES), D3D12_RESOURCE_FLAG_NONE, 0);
 	hr = ID3D12Device_CreateCommittedResource(Renderer->Device, &UploadHeap, D3D12_HEAP_FLAG_NONE, &VertexBufferDesc,
-											  D3D12_RESOURCE_STATE_GENERIC_READ, NULL, &IID_ID3D12Resource,
-											  &Cubemap->VertexBuffer);
+											  D3D12_RESOURCE_STATE_GENERIC_READ, NULL, &IID_ID3D12Resource, &Cubemap->VertexBuffer);
 	ExitIfFailed(hr);
 
 	UINT8 *pVertexData;
@@ -126,9 +123,8 @@ R_SetupCubemapResources(R_Core *Renderer, R_Cubemap *const Cubemap, UINT Width, 
 	ID3D12Resource_Unmap(Cubemap->VertexBuffer, 0, NULL);
 
 	D3D12_RESOURCE_DESC IndexBufferDesc = CD3DX12_RESOURCE_DESC_BUFFER(sizeof(CUBEMAP_INDICES), D3D12_RESOURCE_FLAG_NONE, 0);
-	hr =
-		ID3D12Device_CreateCommittedResource(Renderer->Device, &UploadHeap, D3D12_HEAP_FLAG_NONE, &IndexBufferDesc,
-											 D3D12_RESOURCE_STATE_GENERIC_READ, NULL, &IID_ID3D12Resource, &Cubemap->IndexBuffer);
+	hr = ID3D12Device_CreateCommittedResource(Renderer->Device, &UploadHeap, D3D12_HEAP_FLAG_NONE, &IndexBufferDesc,
+											  D3D12_RESOURCE_STATE_GENERIC_READ, NULL, &IID_ID3D12Resource, &Cubemap->IndexBuffer);
 
 	UINT8 *pIndexData;
 	ID3D12Resource_Map(Cubemap->IndexBuffer, 0, NULL, (VOID **)&pIndexData);
@@ -143,50 +139,44 @@ R_SetupCubemapResources(R_Core *Renderer, R_Cubemap *const Cubemap, UINT Width, 
 	Cubemap->CubeIBView.Format = DXGI_FORMAT_R16_UINT;
 	Cubemap->CubeIBView.SizeInBytes = sizeof(CUBEMAP_INDICES);
 
-	D3D12_SHADER_RESOURCE_VIEW_DESC CubemapSrvDesc = {.Format = TextureDesc.Format,
-													  .ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE,
-													  .Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-													  .TextureCube.MipLevels = 1,
-													  .TextureCube.MostDetailedMip = 0,
-													  .TextureCube.ResourceMinLODClamp = 0.0f};
+	D3D12_SHADER_RESOURCE_VIEW_DESC CubemapSrvDesc = {
+	  .Format = TextureDesc.Format,
+	  .ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE,
+	  .Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+	  .TextureCube.MipLevels = 1,
+	  .TextureCube.MostDetailedMip = 0,
+	  .TextureCube.ResourceMinLODClamp = 0.0f,
+	};
 	UINT SlotIndex = Renderer->TexturesCount++;
 	D3D12_CPU_DESCRIPTOR_HANDLE CpuHandle = M_CpuDescriptorHandle(
-		Renderer->TexturesHeap,
-		(SIZE_T)SlotIndex * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV]);
+		Renderer->TexturesHeap, (SIZE_T)SlotIndex * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV]);
 	ID3D12Device_CreateShaderResourceView(Renderer->Device, Cubemap->Resource, &CubemapSrvDesc, CpuHandle);
 	ID3D12DescriptorHeap_GetGPUDescriptorHandleForHeapStart(Renderer->TexturesHeap, &Cubemap->GpuSrvHandle);
-	Cubemap->GpuSrvHandle.ptr +=
-		(SIZE_T)SlotIndex * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV];
+	Cubemap->GpuSrvHandle.ptr += (SIZE_T)SlotIndex * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV];
 }
 
 VOID
-CmdList_RegisterDrawCubemapFaces(R_Core *Renderer,
+CmdList_RegisterDrawCubemapFaces(ID3D12GraphicsCommandList *CmdList,
+								 ID3D12DescriptorHeap *TexturesHeap,
 								 R_Cubemap *Target,
 								 ID3D12PipelineState *PSO,
 								 ID3D12RootSignature *RootSign,
 								 D3D12_GPU_DESCRIPTOR_HANDLE SourceSRV)
 {
-	D3D12_RESOURCE_BARRIER Barrier = {.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-									  .Transition = {
-										.pResource = Target->Resource,
-										.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-										.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST,
-										.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET,
-									  }};
-	ID3D12GraphicsCommandList_ResourceBarrier(Renderer->CommandList, 1, &Barrier);
+	CmdList_RegisterTransition(CmdList, Target->Resource, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
 	D3D12_VIEWPORT Viewport = {0.0f, 0.0f, (FLOAT)Target->Width, (FLOAT)Target->Height, 0.0f, 1.0f};
 	D3D12_RECT Scissor = {0, 0, (LONG)Target->Width, (LONG)Target->Height};
-	ID3D12GraphicsCommandList_RSSetViewports(Renderer->CommandList, 1, &Viewport);
-	ID3D12GraphicsCommandList_RSSetScissorRects(Renderer->CommandList, 1, &Scissor);
-	ID3D12GraphicsCommandList_IASetPrimitiveTopology(Renderer->CommandList, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-	ID3D12GraphicsCommandList_IASetVertexBuffers(Renderer->CommandList, 0, 1, &Target->CubeVBView);
-	ID3D12GraphicsCommandList_IASetIndexBuffer(Renderer->CommandList, &Target->CubeIBView);
-	ID3D12GraphicsCommandList_SetPipelineState(Renderer->CommandList, PSO);
-	ID3D12GraphicsCommandList_SetGraphicsRootSignature(Renderer->CommandList, RootSign);
-	ID3D12DescriptorHeap *Heaps[] = {Renderer->TexturesHeap};
-	ID3D12GraphicsCommandList_SetDescriptorHeaps(Renderer->CommandList, 1, Heaps);
-	ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(Renderer->CommandList, 1, SourceSRV);
+	ID3D12GraphicsCommandList_RSSetViewports(CmdList, 1, &Viewport);
+	ID3D12GraphicsCommandList_RSSetScissorRects(CmdList, 1, &Scissor);
+	ID3D12GraphicsCommandList_IASetPrimitiveTopology(CmdList, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	ID3D12GraphicsCommandList_IASetVertexBuffers(CmdList, 0, 1, &Target->CubeVBView);
+	ID3D12GraphicsCommandList_IASetIndexBuffer(CmdList, &Target->CubeIBView);
+	ID3D12GraphicsCommandList_SetPipelineState(CmdList, PSO);
+	ID3D12GraphicsCommandList_SetGraphicsRootSignature(CmdList, RootSign);
+	ID3D12DescriptorHeap *Heaps[] = {TexturesHeap};
+	ID3D12GraphicsCommandList_SetDescriptorHeaps(CmdList, 1, Heaps);
+	ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(CmdList, 1, SourceSRV);
 
 	struct
 	{
@@ -197,27 +187,24 @@ CmdList_RegisterDrawCubemapFaces(R_Core *Renderer,
 	UINT64 Alignment = CB_ALIGN(sizeof(CB));
 	D3D12_GPU_VIRTUAL_ADDRESS CBGpuBase = ID3D12Resource_GetGPUVirtualAddress(Target->ConstantBufferUploadHeap);
 
-	for (int Face = 0; Face < N_CUBE_FACES; Face++)
+	for (INT Face = 0; Face < N_CUBE_FACES; Face++)
 	{
 		D3D12_CPU_DESCRIPTOR_HANDLE RtvHandle = M_CpuDescriptorHandle(Target->DescriptorHeap, Face * Target->RTVDescriptorSize);
 
-		ID3D12GraphicsCommandList_OMSetRenderTargets(Renderer->CommandList, 1, &RtvHandle, FALSE, NULL);
-		ID3D12GraphicsCommandList_ClearRenderTargetView(Renderer->CommandList, RtvHandle, CUBEMAP_CLEAR_COLOR, 0, NULL);
+		ID3D12GraphicsCommandList_OMSetRenderTargets(CmdList, 1, &RtvHandle, FALSE, NULL);
+		ID3D12GraphicsCommandList_ClearRenderTargetView(CmdList, RtvHandle, CUBEMAP_CLEAR_COLOR, 0, NULL);
 
 		CB.View = Target->ViewMatrices[Face];
 		memcpy(Target->MappedCBVData + (Face * Alignment), &CB, sizeof(CB));
 
-		ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(Renderer->CommandList, 0, CBGpuBase + (Face * Alignment));
-		ID3D12GraphicsCommandList_DrawIndexedInstanced(Renderer->CommandList, 36, 1, 0, 0, 0);
+		ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(CmdList, 0, CBGpuBase + (Face * Alignment));
+		ID3D12GraphicsCommandList_DrawIndexedInstanced(CmdList, 36, 1, 0, 0, 0);
 	}
-
-	Barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-	Barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-	ID3D12GraphicsCommandList_ResourceBarrier(Renderer->CommandList, 1, &Barrier);
+	CmdList_RegisterTransition(CmdList, Target->Resource, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 }
 
-VOID
-CmdList_RegisterDrawSkybox(R_Core *Renderer, XMMATRIX View, XMMATRIX Proj)
+VOID XM_CALLCONV
+CmdList_RegisterDrawSkybox(R_Core *Renderer, FXMMATRIX View, CXMMATRIX Proj)
 {
 	struct
 	{
@@ -225,9 +212,9 @@ CmdList_RegisterDrawSkybox(R_Core *Renderer, XMMATRIX View, XMMATRIX Proj)
 		XMMATRIX Proj;
 	} SkyboxCB;
 
-	SkyboxCB.View = View;
+	SkyboxCB.View = XM_DEREF_MATRIX(View);
 	SkyboxCB.View.r[3] = XMVectorSet(0, 0, 0, 1);
-	SkyboxCB.Proj = Proj;
+	SkyboxCB.Proj = XM_DEREF_MATRIX(Proj);
 
 	UINT64 Size = CB_ALIGN(sizeof(SkyboxCB));
 	BYTE *Dest = Renderer->SceneDataUploadBufferCpuAddress + Renderer->SceneDataOffset;

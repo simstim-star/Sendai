@@ -2,8 +2,6 @@
 
 #include "log.h"
 
-#include <assert.h>
-
 #define MAX_NUM_LOGS 2000
 
 typedef struct S_Logs

@@ -4,7 +4,7 @@
 #include "memory.h"
 
 M_Arena
-M_ArenaInit(size_t ReserveSize)
+M_ArenaInit(SIZE_T ReserveSize)
 {
 	M_Arena Arena = {0};
 	Arena.Base = VirtualAlloc(NULL, ReserveSize, MEM_RESERVE, PAGE_READWRITE);
@@ -22,15 +22,15 @@ M_ArenaInit(size_t ReserveSize)
 }
 
 VOID *
-M_ArenaAlloc(M_Arena *Arena, size_t Size)
+M_ArenaAlloc(M_Arena *CONST Arena, SIZE_T Size)
 {
 	if (Size == 0)
 	{
 		return NULL;
 	}
 
-	size_t Position = ROUND_UP_POWER_OF_2(Arena->Offset, 8);
-	size_t End = Position + Size;
+	CONST SIZE_T Position = ROUND_UP_POWER_OF_2(Arena->Offset, 8);
+	CONST SIZE_T End = Position + Size;
 
 	if (End > Arena->SizeReserved)
 	{
@@ -53,7 +53,7 @@ M_ArenaAlloc(M_Arena *Arena, size_t Size)
 }
 
 VOID
-M_ArenaReset(M_Arena *Arena)
+M_ArenaReset(M_Arena *CONST Arena)
 {
 	Arena->Offset = 0;
 	if (Arena->SizeCommitted > 0)
@@ -76,10 +76,10 @@ M_ArenaRelease(M_Arena *Arena)
 }
 
 D3D12_GPU_VIRTUAL_ADDRESS
-M_GpuAddress(ID3D12Resource *Resource, UINT64 Offset) { return ID3D12Resource_GetGPUVirtualAddress(Resource) + Offset; }
+M_GpuAddress(ID3D12Resource *CONST Resource, CONST UINT64 Offset) { return ID3D12Resource_GetGPUVirtualAddress(Resource) + Offset; }
 
 D3D12_CPU_DESCRIPTOR_HANDLE
-M_CpuDescriptorHandle(ID3D12DescriptorHeap *DescHeap, SIZE_T Offset)
+M_CpuDescriptorHandle(ID3D12DescriptorHeap *CONST DescHeap, CONST SIZE_T Offset)
 {
 	D3D12_CPU_DESCRIPTOR_HANDLE CpuDescHandle;
 	ID3D12DescriptorHeap_GetCPUDescriptorHandleForHeapStart(DescHeap, &CpuDescHandle);

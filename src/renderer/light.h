@@ -7,8 +7,8 @@ typedef struct S_Scene S_Scene;
 typedef struct R_Camera R_Camera;
 typedef struct R_Core R_Core;
 
-VOID R_LightsInit(S_Scene *const Scene, const R_Camera *const Camera);
-VOID CmdList_RegisterDrawLightBillboards(R_Core *const Renderer,
-										 const R_Light *const Lights,
+VOID R_LightsInit(S_Scene *CONST Scene, CONST R_Camera *CONST Camera);
+VOID CmdList_RegisterDrawLightBillboards(R_Core *CONST Renderer,
+										 CONST R_Light *CONST Lights,
 										 BYTE ActiveLightMask,
-										 R_MeshConstants *const MeshConstants);
+										 R_MeshConstants *CONST MeshConstants);

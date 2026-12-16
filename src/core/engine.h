@@ -8,7 +8,7 @@
 
 typedef struct Sendai
 {
-	PWSTR Title;
+	CONST PWSTR Title;
 	PWSTR Window;
 	HINSTANCE hInstance;
 	HWND hWnd;

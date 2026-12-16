@@ -9,30 +9,51 @@
 #include "core/scene.h"
 #include "shaders/sendai/shader_defs.h"
 
-static VOID CmdList_RegisterDrawLightBillboard(const R_MeshConstants *const MeshConstants, R_Core *const Renderer, XMFLOAT3 Tint);
+static VOID CmdList_RegisterDrawLightBillboard(CONST R_MeshConstants *CONST MeshConstants, R_Core *CONST Renderer, XMFLOAT3 Tint);
 
 VOID
-R_LightsInit(S_Scene *const Scene, const R_Camera *const Camera)
+R_LightsInit(S_Scene *CONST Scene, CONST R_Camera *CONST Camera)
 {
 	Scene->ActiveLightMask = 0;
 	Scene->ActiveLightMask |= (1 << 0);
-	Scene->Data = (R_SceneData){.CameraPosition = Camera->Position,
-								.Lights = {
-								  {.LightPosition = {0.0f, 10.0f, 0.0f}, .LightColor = {300.0f, 100.0f, 100.0f}},
-								  {.LightPosition = {0.0f, 0.0f, 0.0f}, .LightColor = {100.0f, 100.0f, 100.0f}},
-								  {.LightPosition = {0.0f, 0.0f, 0.0f}, .LightColor = {100.0f, 100.0f, 100.0f}},
-								  {.LightPosition = {0.0f, 0.0f, 0.0f}, .LightColor = {100.0f, 100.0f, 100.0f}},
-								  {.LightPosition = {0.0f, 0.0f, 0.0f}, .LightColor = {100.0f, 100.0f, 100.0f}},
-								  {.LightPosition = {0.0f, 0.0f, 0.0f}, .LightColor = {100.0f, 100.0f, 100.0f}},
-								  {.LightPosition = {0.0f, 0.0f, 0.0f}, .LightColor = {100.0f, 100.0f, 100.0f}},
-								}};
+	Scene->Data = (R_SceneData){
+	  .CameraPosition = Camera->Position,
+	  .Lights =
+		  {
+			{
+			  .LightPosition = {0.0f, 10.0f, 0.0f},
+			  .LightColor = {300.0f, 100.0f, 100.0f},
+			},
+			{
+			  .LightPosition = {0.0f, 0.0f, 0.0f},
+			  .LightColor = {100.0f, 100.0f, 100.0f},
+			},
+			{
+			  .LightPosition = {0.0f, 0.0f, 0.0f},
+			  .LightColor = {100.0f, 100.0f, 100.0f},
+			},
+			{
+			  .LightPosition = {0.0f, 0.0f, 0.0f},
+			  .LightColor = {100.0f, 100.0f, 100.0f},
+			},
+			{
+			  .LightPosition = {0.0f, 0.0f, 0.0f},
+			  .LightColor = {100.0f, 100.0f, 100.0f},
+			},
+			{
+			  .LightPosition = {0.0f, 0.0f, 0.0f},
+			  .LightColor = {100.0f, 100.0f, 100.0f},
+			},
+			{
+			  .LightPosition = {0.0f, 0.0f, 0.0f},
+			  .LightColor = {100.0f, 100.0f, 100.0f},
+			},
+		  },
+	};
 }
 
 VOID
-CmdList_RegisterDrawLightBillboards(R_Core *const Renderer,
-									const R_Light *const Lights,
-									BYTE ActiveLightMask,
-									R_MeshConstants *const MeshConstants)
+CmdList_RegisterDrawLightBillboards(R_Core *CONST Renderer, CONST R_Light *CONST Lights, BYTE ActiveLightMask, R_MeshConstants *CONST MeshConstants)
 {
 	ID3D12GraphicsCommandList_SetGraphicsRootSignature(Renderer->CommandList, Renderer->RootSignBillboard);
 	ID3D12GraphicsCommandList_SetPipelineState(Renderer->CommandList, Renderer->PipelineState[ERS_BILLBOARD]);
@@ -40,8 +61,6 @@ CmdList_RegisterDrawLightBillboards(R_Core *const Renderer,
 
 	D3D12_GPU_DESCRIPTOR_HANDLE LampTextureHandle;
 	ID3D12DescriptorHeap_GetGPUDescriptorHandleForHeapStart(Renderer->TexturesHeap, &LampTextureHandle);
-	LampTextureHandle.ptr +=
-		(UINT64)ERSI_BILLBOARD_LAMP * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV];
 	ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(Renderer->CommandList, 1, LampTextureHandle);
 
 	for (INT i = 0; i < PBR_MAX_LIGHT_NUMBER; ++i)
@@ -58,11 +77,11 @@ CmdList_RegisterDrawLightBillboards(R_Core *const Renderer,
 VOID
 CmdList_RegisterDrawLightBillboard(const R_MeshConstants *const MeshConstants, R_Core *const Renderer, XMFLOAT3 Tint)
 {
-	const R_LightBillboardConstants CB = {.MVP = MeshConstants->MVP, .Tint = Tint};
+	CONST R_LightBillboardConstants CB = {.MVP = MeshConstants->MVP, .Tint = Tint};
 	memcpy(Renderer->MeshDataUploadBufferCpuAddress + Renderer->MeshDataOffset, &CB, sizeof(R_LightBillboardConstants));
 
-	ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(
-		Renderer->CommandList, 0, M_GpuAddress(Renderer->MeshDataUploadBuffer, Renderer->MeshDataOffset));
+	ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(Renderer->CommandList, 0,
+																M_GpuAddress(Renderer->MeshDataUploadBuffer, Renderer->MeshDataOffset));
 
 	D3D12_VERTEX_BUFFER_VIEW VBV = {
 	  .BufferLocation = Renderer->BillboardBufferLocation,

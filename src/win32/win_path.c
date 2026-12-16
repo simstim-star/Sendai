@@ -55,9 +55,9 @@ Win32GetFileNameOnly(PCWSTR FullPath, _Out_writes_(BufferSize) PWSTR const OutBu
 }
 
 VOID
-Win32AppendFileNameToPath(_In_z_ PWSTR BasePathW, _In_z_ char *FileName, _Out_writes_z_(MAX_PATH) char FullPath[MAX_PATH])
+Win32AppendFileNameToPath(_In_z_ PWSTR BasePathW, _In_z_ PCHAR FileName, _Out_writes_z_(MAX_PATH) CHAR FullPath[MAX_PATH])
 {
-	char BasePart[MAX_PATH];
+	CHAR BasePart[MAX_PATH];
 	WideCharToMultiByte(CP_UTF8, 0, BasePathW, -1, BasePart, MAX_PATH, NULL, NULL);
 	strcpy_s(FullPath, MAX_PATH, BasePart);
 

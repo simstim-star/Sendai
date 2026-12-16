@@ -10,31 +10,25 @@
 #include "win32/file_dialog.h"
 #include "win32/win_path.h"
 
-/****************************************************
-	Forward declaration of private functions
-*****************************************************/
-
-static VOID InitWindow(Sendai *const Engine);
+static VOID InitWindow(Sendai *CONST Engine);
 LRESULT CALLBACK WindowProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lParam);
-static VOID EngineUpdate(Sendai *const Engine);
-
-/****************************************************
-	Public functions
-*****************************************************/
+static VOID EngineUpdate(Sendai *CONST Engine);
 
 INT
 S_Run(VOID)
 {
-	Sendai Engine = {.Title = L"Sendai",
-					 .RendererCore = {.Width = 1280, .Height = 720},
-					 .Camera = R_CameraSpawn((XMFLOAT3){0, 3, -20}),
-					 .Scene =
-						 {
-						   .SceneArena = M_ArenaInit(MEGABYTES(512)),
-						   .ModelsCount = 0,
-						   .ModelsCapacity = 10000,
-						 },
-					 .bRunning = TRUE};
+	Sendai Engine = {
+	  .Title = L"Sendai",
+	  .RendererCore = {.Width = 1280, .Height = 720},
+	  .Camera = R_CameraSpawn((XMFLOAT3){0, 3, -20}),
+	  .Scene =
+		  {
+			.SceneArena = M_ArenaInit(MEGABYTES(512)),
+			.ModelsCount = 0,
+			.ModelsCapacity = 10000,
+		  },
+	  .bRunning = TRUE,
+	};
 
 	Engine.Scene.Models = M_ArenaAlloc(&Engine.Scene.SceneArena, sizeof(R_Model) * Engine.Scene.ModelsCapacity);
 
@@ -78,17 +72,18 @@ S_Run(VOID)
 		IDXGIDebug_ReportLiveObjects(debugDev, DXGI_DEBUG_ALL, DXGI_DEBUG_RLO_ALL);
 	}
 #endif
+
 	return (INT)(Message.wParam);
 }
 
 VOID
-S_DoNothing(Sendai *const Engine)
+S_DoNothing(Sendai *CONST Engine)
 {
 	UNREFERENCED_PARAMETER(Engine);
 }
 
 VOID
-S_FileOpen(Sendai *const Engine)
+S_FileOpen(Sendai *CONST Engine)
 {
 	PWSTR FilePath = Win32ShowFileDialog(GLTFModelsFilter, ARRAYSIZE(GLTFModelsFilter));
 	if (FilePath == NULL)
@@ -109,7 +104,7 @@ S_FileOpen(Sendai *const Engine)
 }
 
 VOID
-S_CubemapOpen(Sendai *const Engine)
+S_CubemapOpen(Sendai *CONST Engine)
 {
 	PWSTR FilePath = Win32ShowFileDialog(HDRModelsFilter, ARRAYSIZE(HDRModelsFilter));
 	if (FilePath == NULL)
@@ -119,20 +114,18 @@ S_CubemapOpen(Sendai *const Engine)
 	GPUTexture HDRTexture = R_CreateHDRTexture(FilePath, &Engine->RendererCore);
 	D3D12_GPU_DESCRIPTOR_HANDLE HdrSrvHandle;
 	ID3D12DescriptorHeap_GetGPUDescriptorHandleForHeapStart(Engine->RendererCore.TexturesHeap, &HdrSrvHandle);
-	HdrSrvHandle.ptr +=
-		(SIZE_T)HDRTexture.HeapIndex * Engine->RendererCore.DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV];
+	HdrSrvHandle.ptr += (SIZE_T)HDRTexture.HeapIndex * Engine->RendererCore.DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV];
 	ID3D12DescriptorHeap *Heaps[] = {Engine->RendererCore.TexturesHeap};
 	ID3D12GraphicsCommandList_SetDescriptorHeaps(Engine->RendererCore.CommandList, _countof(Heaps), Heaps);
-	CmdList_RegisterDrawCubemapFaces(&Engine->RendererCore, &Engine->RendererCore.Cubemap,
-									 Engine->RendererCore.PipelineState[ERS_CUBEMAP], Engine->RendererCore.RootSignCubemap,
-									 HdrSrvHandle);
-	CmdList_RegisterDrawCubemapFaces(&Engine->RendererCore, &Engine->RendererCore.IrradianceMap,
+	CmdList_RegisterDrawCubemapFaces(Engine->RendererCore.CommandList, Engine->RendererCore.TexturesHeap, &Engine->RendererCore.Cubemap,
+									 Engine->RendererCore.PipelineState[ERS_CUBEMAP], Engine->RendererCore.RootSignCubemap, HdrSrvHandle);
+	CmdList_RegisterDrawCubemapFaces(Engine->RendererCore.CommandList, Engine->RendererCore.TexturesHeap, &Engine->RendererCore.IrradianceMap,
 									 Engine->RendererCore.PipelineState[ERS_IRRADIANCE], Engine->RendererCore.RootSignIrradiance,
 									 Engine->RendererCore.Cubemap.GpuSrvHandle);
 }
 
 VOID
-S_WireframeMode(Sendai *const Engine)
+S_WireframeMode(Sendai *CONST Engine)
 {
 	if (Engine->RendererCore.State != ERS_WIREFRAME)
 	{
@@ -140,22 +133,18 @@ S_WireframeMode(Sendai *const Engine)
 	}
 	else
 	{
-		Engine->RendererCore.State = ERS_GLTF;
+		Engine->RendererCore.State = ERS_OPAQUE;
 	}
 }
 
 VOID
-S_GridMode(Sendai *const Engine)
+S_GridMode(Sendai *CONST Engine)
 {
 	Engine->RendererCore.bDrawGrid = !Engine->RendererCore.bDrawGrid;
 }
 
-/****************************************************
-	Implementation of private functions
-*****************************************************/
-
 VOID
-InitWindow(Sendai *const Engine)
+InitWindow(Sendai *CONST Engine)
 {
 	WNDCLASSEX wc = {0};
 	wc.cbSize = sizeof(WNDCLASSEX);
@@ -231,7 +220,7 @@ WindowProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lParam)
 }
 
 static VOID
-EngineUpdate(Sendai *const Engine)
+EngineUpdate(Sendai *CONST Engine)
 {
 	if (Engine->FrameCounter == 50)
 	{
@@ -246,8 +235,10 @@ EngineUpdate(Sendai *const Engine)
 	Engine->UI.State.BottomBar.FPS = Engine->Timer.FramesPerSecond;
 	Engine->UI.State.BottomBar.FrameCounter = Engine->FrameCounter;
 	Engine->UI.State.BottomBar.Scene = &Engine->Scene;
+	Engine->UI.State.BottomBar.GpuCull = &Engine->RendererCore.GpuCull;
 	Engine->UI.State.ToolBar.Camera = &Engine->Camera;
 	Engine->UI.State.TopBar.Adapter = Engine->RendererCore.Adapter;
-	VOID (*Action)(Sendai *const Engine) = UI_GetAction(&Engine->UI);
+
+	VOID (*Action)(Sendai *CONST Engine) = UI_GetAction(&Engine->UI);
 	Action(Engine);
 }

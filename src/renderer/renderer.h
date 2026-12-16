@@ -3,13 +3,8 @@
 #include "assets/gltf.h"
 #include "core/scene.h"
 #include "cubemap.h"
+#include "gpu_cull.h"
 #include "render_types.h"
-
-#define FRAME_COUNT 2
-
-#define MESH_DATA_FRAME_SIZE (8ull * 1024 * 1024)
-#define SCENE_DATA_STATIC_SIZE (1ull * 1024 * 1024)
-#define SCENE_DATA_FRAME_SIZE (1ull * 1024 * 1024)
 
 typedef struct R_Camera R_Camera;
 typedef struct R_Primitive R_Primitive;
@@ -17,15 +12,12 @@ typedef struct R_Texture R_Texture;
 typedef struct TextureLookup TextureLookup;
 typedef struct R_Cubemap R_Cubemap;
 
-typedef enum EReservedSrvIndex
-{
-	ERSI_BILLBOARD_LAMP = 0,
-} EReservedSrvIndex;
-
 typedef enum ERenderState
 {
-	ERS_GLTF,
-	ERS_GLTF_BLEND,
+	ERS_OPAQUE = 0,
+	ERS_BLEND,
+	ERS_DEPTH,		  // depth only, no PS
+	ERS_DEPTH_MASKED, // depth only, light PS that samples alpha and discards
 	ERS_WIREFRAME,
 	ERS_BILLBOARD,
 	ERS_GRID,
@@ -86,9 +78,12 @@ typedef struct R_Core
 
 	ERenderState State;
 	BOOL bDrawGrid;
+	BOOL bDepthPrepass;
 	ID3D12PipelineState *PipelineState[ERS_N_RENDER_STATES];
 
 	UINT DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_NUM_TYPES];
+
+	R_GpuCull GpuCull;
 
 	/*****************************
 		Synchronization objects
@@ -103,7 +98,6 @@ typedef struct R_Core
 	/*****************************
 		Resources
 	*****************************/
-
 	ID3D12Resource *VertexBufferDefault;
 	ID3D12Resource *IndexBufferDefault;
 	ID3D12Resource *UploadBuffer;
@@ -126,13 +120,13 @@ typedef struct R_Core
 
 	R_Cubemap Cubemap;
 	R_Cubemap IrradianceMap;
+
+	DrawItem *BlendedItems;
 } R_Core;
 
-VOID R_Init(R_Core *const Renderer, HWND hWnd);
+VOID R_Init(R_Core *CONST Renderer, HWND hWnd);
 VOID R_Destroy(R_Core *Renderer);
-VOID R_Draw(R_Core *const Renderer, const S_Scene *const Scene, const R_Camera *const Camera);
-VOID R_SwapchainResize(R_Core *const Renderer, INT Width, INT Height);
+VOID R_Draw(R_Core *CONST Renderer, CONST S_Scene *CONST Scene, CONST R_Camera *CONST Camera);
+VOID R_SwapchainResize(R_Core *CONST Renderer, INT Width, INT Height);
 
-VOID CmdList_SubmitAndWait(R_Core *const Renderer,
-						   ID3D12GraphicsCommandList *CommandList,
-						   ID3D12CommandAllocator *CommandAllocator);
+VOID CmdList_SubmitAndWait(R_Core *CONST Renderer, ID3D12GraphicsCommandList *CommandList, ID3D12CommandAllocator *CommandAllocator);

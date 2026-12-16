@@ -19,15 +19,15 @@ typedef struct TextureLookup
 
 VOID R_CreateCustomTexture(PCWSTR Path, R_Core *Renderer);
 VOID R_CreateUITexture(PCWSTR Path, R_Core *Renderer, UINT nkSlotIndex);
-GPUTexture R_UploadTexture(R_Core *const Renderer, const R_Texture *const Source);
+GPUTexture R_UploadTexture(R_Core *CONST Renderer, CONST R_Texture *CONST Source);
 UINT R_CalculateMipLevels(INT Width, INT Height);
-ID3D12Resource *R_CommandCreateTextureGPU(R_Core *const Renderer, const R_Texture *const Source);
+ID3D12Resource *R_CommandCreateTextureGPU(R_Core *CONST Renderer, CONST R_Texture *CONST Source);
 UINT64 R_SuballocateTextureUpload(R_Core *Renderer, UINT64 Size);
 UINT32
-R_GetTextureIndex(R_Core *const Renderer, const R_Texture *const Texture);
+R_GetTextureIndex(R_Core *CONST Renderer, CONST R_Texture *CONST Texture);
 VOID R_GenerateMips(R_Model *Model, M_Arena *UploadArena);
 
-VOID R_UploadDDSResource(R_Core *const Renderer, ID3D12Resource *Texture, D3D12_SUBRESOURCE_DATA *Subresources, UINT MipLevels);
-GPUTexture R_UploadTextureFromDDSFile(R_Core *const Renderer, const PWSTR FileName, const PSTR NameKey);
+VOID R_UploadDDSResource(R_Core *CONST Renderer, ID3D12Resource *Texture, D3D12_SUBRESOURCE_DATA *Subresources, UINT MipLevels);
+GPUTexture R_UploadTextureFromDDSFile(R_Core *CONST Renderer, CONST PWSTR FileName, CONST PSTR NameKey);
 
 GPUTexture R_CreateHDRTexture(PCWSTR Path, R_Core *Renderer);

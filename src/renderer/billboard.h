@@ -8,4 +8,4 @@ typedef struct BillboardVertex
 	XMFLOAT2 UV;
 } BillboardVertex;
 
-extern const BillboardVertex BILLBOARD_VERTICES[4];
+extern CONST BillboardVertex BILLBOARD_VERTICES[4];

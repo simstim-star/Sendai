@@ -4,6 +4,7 @@
 
 typedef struct UI_Renderer UI_Renderer;
 typedef struct S_Scene S_Scene;
+typedef struct R_GpuCull R_GpuCull;
 
 typedef struct UI_BottomBarState
 {
@@ -14,11 +15,14 @@ typedef struct UI_BottomBarState
 	UINT SelectedModelIndex;
 	UINT SelectedLightIndex;
 	S_Scene *Scene;
+	R_GpuCull *GpuCull; 
+
 	enum E_BottomBarTab
 	{
 		EBBS_LOG_TAB,
 		EBBS_SCENE_TAB,
-		EBBS_LIGHT_TAB
+		EBBS_LIGHT_TAB,
+		EBBS_RENDER_TAB
 	} ActiveTab;
 } UI_BottomPanelState;
 

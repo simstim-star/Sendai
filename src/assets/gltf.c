@@ -16,17 +16,16 @@
 #include "core/memory.h"
 #include "core/scene.h"
 #include "dds_loader.h"
+#include "renderer/mesh_chunk.h"
 #include "renderer/render_types.h"
 #include "renderer/renderer.h"
 #include "renderer/texture.h"
 #include "win32/str_helper.h"
 #include "win32/win_path.h"
 
-static const UINT MAX_INDEX_COUNT = UINT_MAX / sizeof(UINT32);
+#include "dx_helpers/cmd_list_helpers.h"
 
-/****************************************************
-	Helper structs and enums
-*****************************************************/
+static CONST UINT MAX_INDEX_COUNT = UINT_MAX / sizeof(UINT32);
 
 typedef struct MeshLookup
 {
@@ -53,56 +52,45 @@ static VOID LoadNodes(R_Core *Renderer, R_Model *Model, cgltf_data *Data, M_Aren
 static VOID PreloadImages(R_Core *Renderer, R_Model *Model, cgltf_data *Data, PCWSTR Path, M_Arena *UploadArena);
 
 _Success_(return)
-static BOOL ExtractImageData(_In_z_ WCHAR BasePath[MAX_PATH],
-							 _In_ cgltf_image *Img,
-							 _In_ M_Arena *UploadArena,
-							 _Out_ R_Texture *Texture);
+static BOOL ExtractImageData(_In_z_ WCHAR BasePath[MAX_PATH], _In_ cgltf_image *Img, _In_ M_Arena *UploadArena, _Out_ R_Texture *Texture);
 _Success_(return > 0)
 static LONG LoadGLTFFile(_In_z_ PCWSTR Path, _In_ M_Arena *Arena, _Outptr_ VOID **Data);
 
 _Success_(return == cgltf_result_success)
-static cgltf_result LoadGLTFBuffer(_In_z_ PCWSTR FullPath,
-								   _In_z_ PCWSTR BufferFileName,
-								   _In_ M_Arena *Arena,
-								   _Out_ size_t *Size,
-								   _Outptr_result_bytebuffer_(*Size) VOID **Data);
+static cgltf_result LoadGLTFBuffer(
+	_In_z_ PCWSTR FullPath, _In_z_ PCWSTR BufferFileName, _In_ M_Arena *Arena, _Out_ SIZE_T *Size, _Outptr_result_bytebuffer_(*Size) VOID **Data);
 
 _Success_(return == cgltf_result_success)
-static cgltf_result LoadGLTFBuffers(_In_ const cgltf_options *Options,
-									_In_ M_Arena *Arena,
-									_Inout_ cgltf_data *Data,
-									_In_z_ PCWSTR Path);
+static cgltf_result LoadGLTFBuffers(_In_ CONST cgltf_options *Options, _In_ M_Arena *Arena, _Inout_ cgltf_data *Data, _In_z_ PCWSTR Path);
 
-static PSTR CreateTextureName(M_Arena *UploadArena, cgltf_image *BaseImage, PCWSTR Path, int i);
+static PSTR CreateTextureName(M_Arena *UploadArena, cgltf_image *BaseImage, PCWSTR Path, INT i);
 
-static BOOL IsDataEmbedded(const cgltf_image *const BaseImage);
+static BOOL IsDataEmbedded(CONST cgltf_image *CONST BaseImage);
 
 static VOID RetriveAttributeData(cgltf_primitive *PrimitiveData,
 								 cgltf_accessor *UVAccessorsData[2],
 								 cgltf_accessor *AccessorsData[cgltf_attribute_type_max_enum]);
 
-static VOID LoadPBRData(
-	R_Core *Renderer, R_Texture *const Images, cgltf_image *ImagesData, cgltf_material *Material, R_PBRConstantBuffer *CB);
+static VOID LoadPBRData(R_Core *Renderer, R_Texture *CONST Images, cgltf_image *ImagesData, cgltf_material *Material, R_PBRConstantBuffer *CB);
 
-static VOID LoadVerticesAndIndicesIntoBuffers(R_Core *Renderer,
-											  R_Primitive *Primitive,
-											  cgltf_accessor *PositionAccessor,
-											  cgltf_accessor *NormalAccessor,
-											  cgltf_accessor *TangentAccessor,
-											  cgltf_accessor *IndicesAccessor,
-											  cgltf_accessor *UVAccessorsData[2],
-											  M_Arena *Arena);
+static VOID LoadVerticesAndIndicesIntoBuffers(R_Core *CONST Renderer,
+											  R_Primitive *CONST Primitive,
+											  CONST cgltf_primitive *CONST PrimitiveData,
+											  CONST cgltf_accessor *CONST Accessors[cgltf_attribute_type_max_enum],
+											  CONST cgltf_accessor *CONST UVAccessorsData[2],
+											  M_Arena *CONST Arena,
+											  M_Arena *CONST SceneArena);
 
-static XMFLOAT4 *ComputeTangents(cgltf_accessor *PositionAccessor,
-								 cgltf_accessor *NormalAccessor,
-								 cgltf_accessor *UVAccessor,
-								 cgltf_accessor *IndicesAccessor,
-								 M_Arena *Arena);
+static XMFLOAT4 *ComputeTangents(CONST cgltf_accessor *CONST PositionAccessor,
+								 CONST cgltf_accessor *CONST NormalAccessor,
+								 CONST cgltf_accessor *CONST UVAccessor,
+								 CONST cgltf_accessor *CONST IndicesAccessor,
+								 M_Arena *CONST Arena);
 
-static VOID GetIndexAndFormatFromTexture(cgltf_texture *Texture, cgltf_image *Images, int *Index, ETextureFormat *Format);
+static VOID GetIndexAndFormatFromTexture(cgltf_texture *Texture, cgltf_image *Images, INT *Index, ETextureFormat *Format);
 
 static BOOL
-IsBlended(const cgltf_material *const material)
+IsBlended(CONST cgltf_material *CONST material)
 {
 	if (material == NULL)
 	{
@@ -111,7 +99,7 @@ IsBlended(const cgltf_material *const material)
 	return (material->alpha_mode == cgltf_alpha_mode_blend) || material->has_transmission;
 }
 
-/* The below functions are to inject into gltf loader to use my arena */
+/* The arena functions below are to inject into gltf loader to use my arena */
 
 static VOID *
 cgltf_arena_alloc(VOID *user, cgltf_size size)
@@ -142,7 +130,11 @@ SendaiGLTF_LoadModel(R_Core *Renderer, PCWSTR Path, S_Scene *Scene)
 	}
 
 	R_Model *Model = &Scene->Models[Scene->ModelsCount];
-	Model->Scale = (XMFLOAT3){.x = 1, .y = 1, .z = 1};
+	Model->Scale = (XMFLOAT3){
+	  .x = 1,
+	  .y = 1,
+	  .z = 1,
+	};
 	Model->Visible = TRUE;
 	SetModelName(Path, Model, &Scene->SceneArena);
 
@@ -154,20 +146,11 @@ SendaiGLTF_LoadModel(R_Core *Renderer, PCWSTR Path, S_Scene *Scene)
 	R_GenerateMips(Model, &Scene->UploadArena);
 	LoadNodes(Renderer, Model, Data, &Scene->SceneArena, &Scene->UploadArena);
 	cgltf_free(Data);
+	CmdList_RegisterTransition(Renderer->CommandList, Renderer->VertexBufferDefault, D3D12_RESOURCE_STATE_COPY_DEST,
+							   D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
+	CmdList_RegisterTransition(Renderer->CommandList, Renderer->IndexBufferDefault, D3D12_RESOURCE_STATE_COPY_DEST,
+							   D3D12_RESOURCE_STATE_INDEX_BUFFER);
 
-	D3D12_RESOURCE_BARRIER VBBarrier = {.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-										.Transition = {.pResource = Renderer->VertexBufferDefault,
-													   .StateBefore = D3D12_RESOURCE_STATE_COPY_DEST,
-													   .StateAfter = D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
-													   .Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES}};
-	ID3D12GraphicsCommandList_ResourceBarrier(Renderer->CommandList, 1, &VBBarrier);
-
-	D3D12_RESOURCE_BARRIER IBBarrier = {.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-										.Transition = {.pResource = Renderer->IndexBufferDefault,
-													   .StateBefore = D3D12_RESOURCE_STATE_COPY_DEST,
-													   .StateAfter = D3D12_RESOURCE_STATE_INDEX_BUFFER,
-													   .Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES}};
-	ID3D12GraphicsCommandList_ResourceBarrier(Renderer->CommandList, 1, &IBBarrier);
 	Scene->ModelsCount++;
 	S_Logf(ELC_Info, L"Successfully loaded %s", Path);
 	return TRUE;
@@ -188,23 +171,20 @@ LoadNodes(R_Core *Renderer, R_Model *Model, cgltf_data *Data, M_Arena *SceneAren
 		cgltf_mesh *MeshData = &Data->meshes[MeshIndex];
 		R_Mesh *CurrentMesh = &Meshes[MeshIndex];
 
-		INT OpaqueCount = 0;
-		INT BlendedCount = 0;
+		CurrentMesh->OpaquePrimitivesCount = 0;
+		CurrentMesh->BlendedPrimitivesCount = 0;
 		for (INT PrimitiveIndex = 0; PrimitiveIndex < MeshData->primitives_count; PrimitiveIndex++)
 		{
 			if (IsBlended(MeshData->primitives[PrimitiveIndex].material))
 			{
-				BlendedCount++;
+				CurrentMesh->BlendedPrimitivesCount++;
 			}
 			else
 			{
-				OpaqueCount++;
+				CurrentMesh->OpaquePrimitivesCount++;
 			}
 		}
-
-		CurrentMesh->OpaquePrimitivesCount = OpaqueCount;
 		CurrentMesh->OpaquePrimitives = M_ArenaAlloc(SceneArena, CurrentMesh->OpaquePrimitivesCount * sizeof(R_Primitive));
-		CurrentMesh->BlendedPrimitivesCount = BlendedCount;
 		CurrentMesh->BlendedPrimitives = M_ArenaAlloc(SceneArena, CurrentMesh->BlendedPrimitivesCount * sizeof(R_Primitive));
 
 		UINT CurrentOpaqueIndex = 0;
@@ -230,9 +210,7 @@ LoadNodes(R_Core *Renderer, R_Model *Model, cgltf_data *Data, M_Arena *SceneAren
 				CurrentOpaqueIndex++;
 			}
 
-			LoadVerticesAndIndicesIntoBuffers(Renderer, Primitive, Accessors[cgltf_attribute_type_position],
-											  Accessors[cgltf_attribute_type_normal], Accessors[cgltf_attribute_type_tangent],
-											  PrimitiveData->indices, UVAccessorsData, UploadArena);
+			LoadVerticesAndIndicesIntoBuffers(Renderer, Primitive, PrimitiveData, Accessors, UVAccessorsData, UploadArena, SceneArena);
 			LoadPBRData(Renderer, Model->Images, Data->images, PrimitiveData->material, &Primitive->ConstantBuffer);
 		}
 		hmput(MeshMap, MeshData, CurrentMesh);
@@ -243,8 +221,8 @@ LoadNodes(R_Core *Renderer, R_Model *Model, cgltf_data *Data, M_Arena *SceneAren
 
 	for (; Model->NodesCount < Data->nodes_count; Model->NodesCount++)
 	{
-		UINT64 NodeIndex = Model->NodesCount;
-		cgltf_node *NodeData = &Data->nodes[NodeIndex];
+		const UINT64 NodeIndex = Model->NodesCount;
+		const cgltf_node *const NodeData = &Data->nodes[NodeIndex];
 		R_Node *CurrentNode = &Model->Nodes[NodeIndex];
 
 		// Note: Mesh->Transform is col-major, but XMLoadFloat4x4 expects row-major.
@@ -289,20 +267,14 @@ GetData(PCWSTR Path, M_Arena *UploadArena)
 	cgltf_data *Data = NULL;
 	if (cgltf_parse(&Options, FileData, Size, &Data) != cgltf_result_success)
 	{
-		if (Data)
-		{
-			cgltf_free(Data);
-		}
+		cgltf_free(Data);
 		S_Logf(ELC_Warning, L"Failed to parse %s", Path);
 		return NULL;
 	}
 
 	if (LoadGLTFBuffers(&Options, UploadArena, Data, Path) != cgltf_result_success)
 	{
-		if (Data)
-		{
-			cgltf_free(Data);
-		}
+		cgltf_free(Data);
 		S_Logf(ELC_Warning, L"Failed to load GLTF buffers from %s", Path);
 		return NULL;
 	}
@@ -320,11 +292,9 @@ SetModelName(PCWSTR Path, R_Model *Model, M_Arena *Arena)
 }
 
 VOID
-RetriveAttributeData(cgltf_primitive *PrimitiveData,
-					 cgltf_accessor *UVAccessorsData[2],
-					 cgltf_accessor *AccessorsData[cgltf_attribute_type_max_enum])
+RetriveAttributeData(cgltf_primitive *PrimitiveData, cgltf_accessor *UVAccessorsData[2], cgltf_accessor *AccessorsData[cgltf_attribute_type_max_enum])
 {
-	for (int AttributeId = 0; AttributeId < PrimitiveData->attributes_count; ++AttributeId)
+	for (INT AttributeId = 0; AttributeId < PrimitiveData->attributes_count; ++AttributeId)
 	{
 		cgltf_attribute *AttributeData = &PrimitiveData->attributes[AttributeId];
 
@@ -344,15 +314,15 @@ RetriveAttributeData(cgltf_primitive *PrimitiveData,
 }
 
 VOID
-LoadVerticesAndIndicesIntoBuffers(R_Core *Renderer,
-								  R_Primitive *Primitive,
-								  cgltf_accessor *PositionAccessor,
-								  cgltf_accessor *NormalAccessor,
-								  cgltf_accessor *TangentAccessor,
-								  cgltf_accessor *IndicesAccessor,
-								  cgltf_accessor *UVAccessorsData[2],
-								  M_Arena *Arena)
+LoadVerticesAndIndicesIntoBuffers(R_Core *CONST Renderer,
+								  R_Primitive *CONST Primitive,
+								  CONST cgltf_primitive *CONST PrimitiveData,
+								  CONST cgltf_accessor *CONST Accessors[cgltf_attribute_type_max_enum],
+								  CONST cgltf_accessor *CONST UVAccessorsData[2],
+								  M_Arena *CONST Arena,
+								  M_Arena *CONST SceneArena)
 {
+	CONST cgltf_accessor *CONST PositionAccessor = Accessors[cgltf_attribute_type_position];
 	if (!PositionAccessor)
 	{
 		S_Log(ELC_Warning, L"Mesh has no POSITION attribute");
@@ -366,13 +336,17 @@ LoadVerticesAndIndicesIntoBuffers(R_Core *Renderer,
 		S_Log(ELC_Warning, L"Mesh too large");
 		return;
 	}
-	R_Vertex *Vertices = M_ArenaAlloc(Arena, VertexBufferSize);
+
+	CONST cgltf_accessor *CONST NormalAccessor = Accessors[cgltf_attribute_type_normal];
+	CONST cgltf_accessor *CONST IndicesAccessor = PrimitiveData->indices;
 	XMFLOAT4 *Tangents = NULL;
-	if (PositionAccessor && NormalAccessor && UVAccessorsData[0] && IndicesAccessor)
+	if (NormalAccessor && UVAccessorsData[0] && IndicesAccessor)
 	{
 		Tangents = ComputeTangents(PositionAccessor, NormalAccessor, UVAccessorsData[0], IndicesAccessor, Arena);
 	}
 
+	R_Vertex *Vertices = M_ArenaAlloc(Arena, VertexBufferSize);
+	CONST cgltf_accessor *CONST TangentAccessor = Accessors[cgltf_attribute_type_tangent];
 	for (UINT VertexIndex = 0; VertexIndex < VertexCount; VertexIndex++)
 	{
 		FLOAT Position[3];
@@ -407,7 +381,7 @@ LoadVerticesAndIndicesIntoBuffers(R_Core *Renderer,
 
 		if (UVAccessorsData[0])
 		{
-			float uv[2];
+			FLOAT uv[2];
 			cgltf_accessor_read_float(UVAccessorsData[0], VertexIndex, uv, 2);
 			Vertices[VertexIndex].UV0.x = uv[0];
 			Vertices[VertexIndex].UV0.y = uv[1];
@@ -415,93 +389,87 @@ LoadVerticesAndIndicesIntoBuffers(R_Core *Renderer,
 
 		if (UVAccessorsData[1])
 		{
-			float uv[2];
+			FLOAT uv[2];
 			cgltf_accessor_read_float(UVAccessorsData[1], VertexIndex, uv, 2);
 			Vertices[VertexIndex].UV1.x = uv[0];
 			Vertices[VertexIndex].UV1.y = uv[1];
 		}
 	}
 
-	SIZE_T IndexCount = IndicesAccessor ? IndicesAccessor->count : 0;
+	CONST SIZE_T IndexCount = IndicesAccessor ? IndicesAccessor->count : 0;
 	if (IndexCount > MAX_INDEX_COUNT)
 	{
 		S_Log(ELC_Warning, L"Mesh too large");
 		return;
 	}
-	VOID *Indices = NULL;
-	DXGI_FORMAT IndexFormat = DXGI_FORMAT_R16_UINT;
-	SIZE_T IndexBufferSize = IndexCount * sizeof(UINT16);
-	SIZE_T IndexStride = sizeof(uint16_t);
 
+	CONST UINT32 BaseVertex = (UINT32)(Renderer->CurrentVertexBufferOffset / sizeof(R_Vertex));
+
+	Primitive->Chunks = NULL;
+	Primitive->ChunksCount = 0;
+
+	UINT32 *Indices = NULL;
+	CONST SIZE_T IndexBufferSize = IndexCount * sizeof(UINT32);
 	if (IndexCount > 0)
 	{
-		if (VertexCount > UINT16_MAX)
-		{
-			IndexStride = sizeof(uint32_t);
-			IndexFormat = DXGI_FORMAT_R32_UINT;
-			IndexBufferSize = IndexCount * sizeof(UINT32);
-		}
-
-		Indices = M_ArenaAlloc(Arena, IndexStride * IndexCount);
+		Indices = M_ArenaAlloc(Arena, IndexBufferSize);
 		if (Indices == NULL)
 		{
 			return;
 		}
 
-		for (size_t i = 0; i < IndexCount; i += 3)
+		for (SIZE_T i = 0; i < IndexCount; i += 3)
 		{
-			uint32_t i0, i1, i2;
+			UINT32 i0, i1, i2;
 			cgltf_accessor_read_uint(IndicesAccessor, i, &i0, 1);
 			cgltf_accessor_read_uint(IndicesAccessor, i + 1, &i1, 1);
 			cgltf_accessor_read_uint(IndicesAccessor, i + 2, &i2, 1);
 
-			/* Corrections for left-hand system */
-			if (IndexStride == sizeof(uint16_t))
+			/* Corrections for left-hand system (flipped winding) */
+			Indices[i] = i0;
+			Indices[i + 1] = i2;
+			Indices[i + 2] = i1;
+		}
+
+		if (!IsBlended(PrimitiveData->material) && IndexCount >= 3)
+		{
+			R_MeshChunk *Chunks = NULL;
+			UINT ChunksCount = 0;
+			if (R_BuildChunks((UINT8 *)&Vertices[0].Position, sizeof(R_Vertex), Indices, IndexCount, sizeof(UINT32), &Chunks, &ChunksCount, Arena))
 			{
-				((uint16_t *)Indices)[i] = (uint16_t)i0;
-				((uint16_t *)Indices)[i + 1] = (uint16_t)i2;
-				((uint16_t *)Indices)[i + 2] = (uint16_t)i1;
+				Primitive->Chunks = M_ArenaAlloc(SceneArena, ChunksCount * sizeof(R_MeshChunk));
+				if (Primitive->Chunks)
+				{
+					memcpy(Primitive->Chunks, Chunks, ChunksCount * sizeof(R_MeshChunk));
+					Primitive->ChunksCount = ChunksCount;
+				}
 			}
-			else
-			{
-				((uint32_t *)Indices)[i] = i0;
-				((uint32_t *)Indices)[i + 1] = i2;
-				((uint32_t *)Indices)[i + 2] = i1;
-			}
+		}
+
+		for (SIZE_T i = 0; i < IndexCount; ++i)
+		{
+			Indices[i] += BaseVertex;
 		}
 	}
 
 	memcpy(Renderer->UploadBufferCpuAddress + Renderer->CurrentUploadBufferOffset, Vertices, VertexBufferSize);
-	D3D12_VERTEX_BUFFER_VIEW VertexBufferView = {
-	  .BufferLocation = M_GpuAddress(Renderer->VertexBufferDefault, Renderer->CurrentVertexBufferOffset),
-	  .SizeInBytes = (UINT)VertexBufferSize,
-	  .StrideInBytes = sizeof(R_Vertex),
-	};
-	ID3D12GraphicsCommandList_CopyBufferRegion(Renderer->CommandList, Renderer->VertexBufferDefault,
-											   Renderer->CurrentVertexBufferOffset, Renderer->UploadBuffer,
-											   Renderer->CurrentUploadBufferOffset, VertexBufferSize);
+	ID3D12GraphicsCommandList_CopyBufferRegion(Renderer->CommandList, Renderer->VertexBufferDefault, Renderer->CurrentVertexBufferOffset,
+											   Renderer->UploadBuffer, Renderer->CurrentUploadBufferOffset, VertexBufferSize);
 	Renderer->CurrentVertexBufferOffset += VertexBufferSize;
 	Renderer->CurrentUploadBufferOffset += VertexBufferSize;
 
 	if (Indices != NULL)
 	{
-		/* Ensure alignment for both 2 and 4 bytes indices */
 		Renderer->CurrentUploadBufferOffset = ROUND_UP_POWER_OF_2(Renderer->CurrentUploadBufferOffset, 4);
 		Renderer->CurrentIndexBufferOffset = ROUND_UP_POWER_OF_2(Renderer->CurrentIndexBufferOffset, 4);
 		memcpy(Renderer->UploadBufferCpuAddress + Renderer->CurrentUploadBufferOffset, Indices, IndexBufferSize);
-		D3D12_INDEX_BUFFER_VIEW IndexBufferView = {
-		  .BufferLocation = M_GpuAddress(Renderer->IndexBufferDefault, Renderer->CurrentIndexBufferOffset),
-		  .Format = IndexFormat,
-		  .SizeInBytes = (UINT)IndexBufferSize};
-		ID3D12GraphicsCommandList_CopyBufferRegion(Renderer->CommandList, Renderer->IndexBufferDefault,
-												   Renderer->CurrentIndexBufferOffset, Renderer->UploadBuffer,
-												   Renderer->CurrentUploadBufferOffset, IndexBufferSize);
+		ID3D12GraphicsCommandList_CopyBufferRegion(Renderer->CommandList, Renderer->IndexBufferDefault, Renderer->CurrentIndexBufferOffset,
+												   Renderer->UploadBuffer, Renderer->CurrentUploadBufferOffset, IndexBufferSize);
+		Primitive->StartIndex = (UINT)(Renderer->CurrentIndexBufferOffset / sizeof(UINT32));
 		Renderer->CurrentIndexBufferOffset += IndexBufferSize;
 		Renderer->CurrentUploadBufferOffset += IndexBufferSize;
-		Primitive->IndexBufferView = IndexBufferView;
 	}
 
-	Primitive->VertexBufferView = VertexBufferView;
 	Primitive->IndexCount = (UINT)IndexCount;
 }
 
@@ -571,17 +539,16 @@ ExtractImageData(_In_z_ WCHAR BasePath[MAX_PATH], _In_ cgltf_image *Img, _In_ M_
 			{
 				return FALSE;
 			}
-			const CHAR *EncodedB64 = FirstCommaPtr + 1;
-			size_t EncLen = strlen(EncodedB64);
-			size_t DecodedMaxCap = (EncLen / 4) * 3 + 4;
+			CONST CHAR *EncodedB64 = FirstCommaPtr + 1;
+			CONST SIZE_T EncLen = strlen(EncodedB64);
+			CONST SIZE_T DecodedMaxCap = (EncLen / 4) * 3 + 4;
 			stbi_uc *Decoded = M_ArenaAlloc(UploadArena, DecodedMaxCap);
 			if (Decoded == NULL)
 			{
 				return FALSE;
 			}
 			b64_decode((const UCHAR *)EncodedB64, Decoded);
-			StbiData =
-				stbi_load_from_memory(Decoded, (int)DecodedMaxCap, &Texture->Width, &Texture->Height, &Texture->Channels, 4);
+			StbiData = stbi_load_from_memory(Decoded, (int)DecodedMaxCap, &Texture->Width, &Texture->Height, &Texture->Channels, 4);
 			if (StbiData == NULL)
 			{
 				return FALSE;
@@ -589,7 +556,7 @@ ExtractImageData(_In_z_ WCHAR BasePath[MAX_PATH], _In_ cgltf_image *Img, _In_ M_
 		}
 		else
 		{
-			char FullPath[MAX_PATH];
+			CHAR FullPath[MAX_PATH];
 			Win32AppendFileNameToPath(BasePath, Img->uri, FullPath);
 			StbiData = stbi_load(FullPath, &Texture->Width, &Texture->Height, &Texture->Channels, 4);
 			if (StbiData == NULL)
@@ -600,9 +567,9 @@ ExtractImageData(_In_z_ WCHAR BasePath[MAX_PATH], _In_ cgltf_image *Img, _In_ M_
 	}
 	else if (Img->buffer_view)
 	{
-		cgltf_buffer_view *BufferView = Img->buffer_view;
-		cgltf_buffer *Buffer = BufferView->buffer;
-		const UINT8 *Data = (const UINT8 *)Buffer->vertex_data + BufferView->offset;
+		CONST cgltf_buffer_view *BufferView = Img->buffer_view;
+		CONST cgltf_buffer *Buffer = BufferView->buffer;
+		CONST UINT8 *Data = (CONST UINT8 *)Buffer->vertex_data + BufferView->offset;
 		StbiData = stbi_load_from_memory(Data, (int)BufferView->size, &Texture->Width, &Texture->Height, &Texture->Channels, 4);
 		if (StbiData == NULL)
 		{
@@ -615,7 +582,7 @@ ExtractImageData(_In_z_ WCHAR BasePath[MAX_PATH], _In_ cgltf_image *Img, _In_ M_
 		return FALSE;
 	}
 
-	Texture->Size = (size_t)(Texture->Width) * (size_t)(Texture->Height) * 4;
+	Texture->Size = (SIZE_T)(Texture->Width) * (SIZE_T)(Texture->Height) * 4;
 	Texture->MipLevels = R_CalculateMipLevels(Texture->Width, Texture->Height);
 	Texture->MipPixels[0] = M_ArenaAlloc(UploadArena, Texture->Size);
 	memcpy(Texture->MipPixels[0], StbiData, Texture->Size);
@@ -627,42 +594,39 @@ ExtractImageData(_In_z_ WCHAR BasePath[MAX_PATH], _In_ cgltf_image *Img, _In_ M_
 
 _Success_(return == cgltf_result_success)
 cgltf_result
-LoadGLTFBuffer(_In_z_ PCWSTR FullPath,
-			   _In_z_ PCWSTR BufferFileName,
-			   _In_ M_Arena *Arena,
-			   _Out_ size_t *Size,
-			   _Outptr_result_bytebuffer_(*Size) VOID **Data)
+LoadGLTFBuffer(
+	_In_z_ PCWSTR FullPath, _In_z_ PCWSTR BufferFileName, _In_ M_Arena *Arena, _Out_ SIZE_T *Size, _Outptr_result_bytebuffer_(*Size) VOID **Data)
 {
 	WCHAR FullPathBuffer[MAX_PATH];
 	wcscpy_s(FullPathBuffer, MAX_PATH, FullPath);
 	Win32RemoveAllAfterLastSlash(FullPathBuffer);
 	wcscat_s(FullPathBuffer, MAX_PATH, BufferFileName);
 
-	FILE *file = _wfopen(FullPathBuffer, L"rb");
-	if (!file)
+	FILE *GLTFFile = _wfopen(FullPathBuffer, L"rb");
+	if (!GLTFFile)
 	{
 		return cgltf_result_file_not_found;
 	}
 
-	fseek(file, 0, SEEK_END);
-	*Size = ftell(file);
-	fseek(file, 0, SEEK_SET);
+	fseek(GLTFFile, 0, SEEK_END);
+	*Size = ftell(GLTFFile);
+	fseek(GLTFFile, 0, SEEK_SET);
 
 	*Data = M_ArenaAlloc(Arena, *Size);
 	if (!*Data)
 	{
-		fclose(file);
+		fclose(GLTFFile);
 		return cgltf_result_out_of_memory;
 	}
-	fread(*Data, 1, *Size, file);
-	fclose(file);
+	fread(*Data, 1, *Size, GLTFFile);
+	fclose(GLTFFile);
 
 	return cgltf_result_success;
 }
 
 _Success_(return == cgltf_result_success)
 cgltf_result
-LoadGLTFBuffers(_In_ const cgltf_options *Options, _In_ M_Arena *Arena, _Inout_ cgltf_data *Data, _In_z_ PCWSTR Path)
+LoadGLTFBuffers(_In_ CONST cgltf_options *Options, _In_ M_Arena *Arena, _Inout_ cgltf_data *Data, _In_z_ PCWSTR Path)
 {
 	if (Options == NULL)
 	{
@@ -695,12 +659,11 @@ LoadGLTFBuffers(_In_ const cgltf_options *Options, _In_ M_Arena *Arena, _Inout_ 
 
 		if (strncmp(Uri, "data:", 5) == 0)
 		{
-			char *Comma = strrchr(Uri, ',');
+			CHAR *Comma = strrchr(Uri, ',');
 
 			if (Comma && Comma - Uri >= 7 && strncmp(Comma - 7, ";base64", 7) == 0)
 			{
-				cgltf_result Result =
-					cgltf_load_buffer_base64(Options, Data->buffers[i].size, Comma + 1, &Data->buffers[i].vertex_data);
+				cgltf_result Result = cgltf_load_buffer_base64(Options, Data->buffers[i].size, Comma + 1, &Data->buffers[i].vertex_data);
 				Data->buffers[i].data_free_method = cgltf_data_free_method_memory_free;
 
 				if (Result != cgltf_result_success)
@@ -745,7 +708,7 @@ LoadGLTFFile(_In_z_ PCWSTR Path, _In_ M_Arena *Arena, _Outptr_ VOID **Data)
 	}
 
 	fseek(FileHandle, 0, SEEK_END);
-	long Size = ftell(FileHandle);
+	LONG Size = ftell(FileHandle);
 	fseek(FileHandle, 0, SEEK_SET);
 
 	if (Size <= 0)
@@ -761,10 +724,10 @@ LoadGLTFFile(_In_z_ PCWSTR Path, _In_ M_Arena *Arena, _Outptr_ VOID **Data)
 		return 0;
 	}
 
-	size_t ReadBytes = fread(*Data, 1, Size, FileHandle);
+	SIZE_T ReadBytes = fread(*Data, 1, Size, FileHandle);
 	fclose(FileHandle);
 
-	if (ReadBytes != (size_t)Size)
+	if (ReadBytes != (SIZE_T)Size)
 	{
 		return 0;
 	}
@@ -773,13 +736,13 @@ LoadGLTFFile(_In_z_ PCWSTR Path, _In_ M_Arena *Arena, _Outptr_ VOID **Data)
 }
 
 BOOL
-IsDataEmbedded(const cgltf_image *const BaseImage)
+IsDataEmbedded(CONST cgltf_image *CONST BaseImage)
 {
 	return BaseImage->uri && strncmp(BaseImage->uri, "data:", 5) == 0;
 }
 
 PSTR
-CreateTextureName(M_Arena *UploadArena, cgltf_image *BaseImage, PCWSTR Path, int i)
+CreateTextureName(M_Arena *UploadArena, cgltf_image *BaseImage, PCWSTR Path, INT i)
 {
 	PWSTR UniqueNameW = M_ArenaAlloc(UploadArena, MAX_PATH * sizeof(WCHAR));
 	if (BaseImage->uri && !IsDataEmbedded(BaseImage))
@@ -793,14 +756,14 @@ CreateTextureName(M_Arena *UploadArena, cgltf_image *BaseImage, PCWSTR Path, int
 		swprintf_s(UniqueNameW, MAX_PATH, L"%s_Internal_%d", Path, i);
 	}
 
-	int UTF8Size = UTF8_SIZE(UniqueNameW);
+	INT UTF8Size = UTF8_SIZE(UniqueNameW);
 	PSTR UniqueName = M_ArenaAlloc(UploadArena, UTF8Size);
 	W_TO_UTF8(UniqueNameW, UniqueName, UTF8Size);
 	return UniqueName;
 }
 
 VOID
-LoadPBRData(R_Core *Renderer, R_Texture *const Images, cgltf_image *ImagesData, cgltf_material *Material, R_PBRConstantBuffer *CB)
+LoadPBRData(R_Core *Renderer, R_Texture *CONST Images, cgltf_image *ImagesData, cgltf_material *Material, R_PBRConstantBuffer *CB)
 {
 	CB->AlbedoTextureIndex = R_GetTextureIndex(Renderer, NULL);
 	CB->NormalTextureIndex = R_GetTextureIndex(Renderer, NULL);
@@ -811,7 +774,7 @@ LoadPBRData(R_Core *Renderer, R_Texture *const Images, cgltf_image *ImagesData, 
 	CB->BaseColorFactor = (XMFLOAT4){1.0f, 1.0f, 1.0f, 1.0f};
 	CB->MetallicFactor = 1.0f;
 	CB->RoughnessFactor = 1.0f;
-	CB->AlphaCutoff = 0.5f;
+	CB->AlphaCutoff = 0.0f;
 	CB->UVScale = (XMFLOAT2){1.0f, 1.0f};
 	CB->UVOffset = (XMFLOAT2){0.0f, 0.0f};
 	CB->UVRotation = 0.0f;
@@ -821,7 +784,7 @@ LoadPBRData(R_Core *Renderer, R_Texture *const Images, cgltf_image *ImagesData, 
 		return;
 	}
 
-	CB->AlphaCutoff = Material->alpha_cutoff;
+	CB->AlphaCutoff = (Material->alpha_mode == cgltf_alpha_mode_mask) ? Material->alpha_cutoff : 0.0f;
 
 	if (Material->has_pbr_metallic_roughness)
 	{
@@ -857,9 +820,8 @@ LoadPBRData(R_Core *Renderer, R_Texture *const Images, cgltf_image *ImagesData, 
 	{
 		cgltf_pbr_specular_glossiness *SpecularGlossiness = &Material->pbr_specular_glossiness;
 		memcpy(&CB->BaseColorFactor, SpecularGlossiness->diffuse_factor, sizeof(float) * 4);
-		CB->MetallicFactor = (SpecularGlossiness->specular_factor[0] + SpecularGlossiness->specular_factor[1] +
-							  SpecularGlossiness->specular_factor[2]) /
-							 3.0f;
+		CB->MetallicFactor =
+			(SpecularGlossiness->specular_factor[0] + SpecularGlossiness->specular_factor[1] + SpecularGlossiness->specular_factor[2]) / 3.0f;
 		CB->RoughnessFactor = 1.0f - SpecularGlossiness->glossiness_factor;
 
 		if (SpecularGlossiness->diffuse_texture.texture)
@@ -914,22 +876,22 @@ LoadPBRData(R_Core *Renderer, R_Texture *const Images, cgltf_image *ImagesData, 
 // Based on
 // https://github.com/salvatorespoto/gLTFViewer/blob/master/DX12Engine/Source/Utils/Cpp/GLTFSceneLoader.cpp#L508
 XMFLOAT4 *
-ComputeTangents(cgltf_accessor *PositionAccessor,
-				cgltf_accessor *NormalAccessor,
-				cgltf_accessor *UVAccessor,
-				cgltf_accessor *IndicesAccessor,
-				M_Arena *Arena)
+ComputeTangents(CONST cgltf_accessor *CONST PositionAccessor,
+				CONST cgltf_accessor *CONST NormalAccessor,
+				CONST cgltf_accessor *CONST UVAccessor,
+				CONST cgltf_accessor *CONST IndicesAccessor,
+				M_Arena *CONST Arena)
 {
-	size_t VertexCount = PositionAccessor->count;
+	SIZE_T VertexCount = PositionAccessor->count;
 	XMFLOAT3 *Tan1 = M_ArenaAlloc(Arena, VertexCount * sizeof(XMFLOAT3));
 	XMFLOAT3 *Tan2 = M_ArenaAlloc(Arena, VertexCount * sizeof(XMFLOAT3));
 	XMFLOAT4 *FinalTangents = M_ArenaAlloc(Arena, VertexCount * sizeof(XMFLOAT4));
 
-	for (size_t i = 0; i < IndicesAccessor->count; i += 3)
+	for (SIZE_T i = 0; i < IndicesAccessor->count; i += 3)
 	{
-		uint32_t i1 = (uint32_t)cgltf_accessor_read_index(IndicesAccessor, i);
-		uint32_t i2 = (uint32_t)cgltf_accessor_read_index(IndicesAccessor, i + 1);
-		uint32_t i3 = (uint32_t)cgltf_accessor_read_index(IndicesAccessor, i + 2);
+		UINT32 i1 = (UINT32)cgltf_accessor_read_index(IndicesAccessor, i);
+		UINT32 i2 = (UINT32)cgltf_accessor_read_index(IndicesAccessor, i + 1);
+		UINT32 i3 = (UINT32)cgltf_accessor_read_index(IndicesAccessor, i + 2);
 
 		XMFLOAT3 v1, v2, v3;
 		XMFLOAT2 w1, w2, w3;
@@ -942,19 +904,19 @@ ComputeTangents(cgltf_accessor *PositionAccessor,
 		cgltf_accessor_read_float(UVAccessor, i2, &w2.x, 2);
 		cgltf_accessor_read_float(UVAccessor, i3, &w3.x, 2);
 
-		float x1 = v2.x - v1.x;
-		float x2 = v3.x - v1.x;
-		float y1 = v2.y - v1.y;
-		float y2 = v3.y - v1.y;
-		float z1 = v2.z - v1.z;
-		float z2 = v3.z - v1.z;
+		FLOAT x1 = v2.x - v1.x;
+		FLOAT x2 = v3.x - v1.x;
+		FLOAT y1 = v2.y - v1.y;
+		FLOAT y2 = v3.y - v1.y;
+		FLOAT z1 = v2.z - v1.z;
+		FLOAT z2 = v3.z - v1.z;
 
-		float s1 = w2.x - w1.x;
-		float s2 = w3.x - w1.x;
-		float t1 = w2.y - w1.y;
-		float t2 = w3.y - w1.y;
+		FLOAT s1 = w2.x - w1.x;
+		FLOAT s2 = w3.x - w1.x;
+		FLOAT t1 = w2.y - w1.y;
+		FLOAT t2 = w3.y - w1.y;
 
-		float r = 1.0f / (s1 * t2 - s2 * t1);
+		FLOAT r = 1.0f / (s1 * t2 - s2 * t1);
 
 		XMFLOAT3 sdir = (XMFLOAT3){(t2 * x1 - t1 * x2) * r, (t2 * y1 - t1 * y2) * r, (t2 * z1 - t1 * z2) * r};
 		XMFLOAT3 tdir = (XMFLOAT3){(s1 * x2 - s2 * x1) * r, (s1 * y2 - s2 * y1) * r, (s1 * z2 - s2 * z1) * r};
@@ -986,7 +948,7 @@ ComputeTangents(cgltf_accessor *PositionAccessor,
 		// Calculate handedness (w)
 		XMVECTOR crossNT = XM_VEC3_CROSS(N_XMVECTOR, Tan1_XMVECTOR);
 		XMVECTOR Dot = XM_VEC3_DOT(crossNT, Tan2_XMVECTOR);
-		float Handedness = (XM_VECX(Dot) < 0.0f) ? -1.0f : 1.0f;
+		FLOAT Handedness = (XM_VECX(Dot) < 0.0f) ? -1.0f : 1.0f;
 		TangetVector = XM_VEC_SETW(TangetVector, Handedness);
 		XM_STORE_FLOAT4(&FinalTangents[i], TangetVector);
 	}
@@ -995,7 +957,7 @@ ComputeTangents(cgltf_accessor *PositionAccessor,
 }
 
 VOID
-GetIndexAndFormatFromTexture(cgltf_texture *Texture, cgltf_image *Image, int *OutIndex, ETextureFormat *OutFormat)
+GetIndexAndFormatFromTexture(cgltf_texture *Texture, cgltf_image *Image, INT *OutIndex, ETextureFormat *OutFormat)
 {
 	if (!Texture || !Image)
 	{
@@ -1008,7 +970,7 @@ GetIndexAndFormatFromTexture(cgltf_texture *Texture, cgltf_image *Image, int *Ou
 		{
 			// MSFT_texture_dds data contains the index of the DDS image
 			// Structure is usually {"source": <image_index>}
-			const PSTR pSource = strstr(Texture->extensions[i].vertex_data, "\"source\":");
+			CONST PSTR pSource = strstr(Texture->extensions[i].vertex_data, "\"source\":");
 			if (pSource)
 			{
 				if (OutIndex)

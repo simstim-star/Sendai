@@ -5,6 +5,7 @@
 
 #include "core/log.h"
 #include "core/scene.h"
+#include "renderer/gpu_cull.h"
 #include "renderer/render_types.h"
 #include "shaders/sendai/shader_defs.h"
 
@@ -23,15 +24,9 @@ static const FLOAT TAB_WIDTH = 80.0f;
 	Forward declaration of private functions
 *****************************************************/
 
-static VOID BottomPanelDraggingArea(struct nk_context *Ctx,
-									const FLOAT HandleHeight,
-									UI_Renderer *UI,
-									UI_BottomPanelState *State);
+static VOID BottomPanelDraggingArea(struct nk_context *Ctx, const FLOAT HandleHeight, UI_Renderer *UI, UI_BottomPanelState *State);
 static VOID BottomPanelTabArea(struct nk_context *Ctx, const FLOAT TabBarHeight, UI_BottomPanelState *State);
-static VOID BottomPanelContentArea(struct nk_context *Ctx,
-								   UI_BottomPanelState *State,
-								   const FLOAT HandleHeight,
-								   const FLOAT TabBarHeight);
+static VOID BottomPanelContentArea(struct nk_context *Ctx, UI_BottomPanelState *State, const FLOAT HandleHeight, const FLOAT TabBarHeight);
 static VOID BottomBarInfoArea(struct nk_context *Ctx, UI_Renderer *UI, const FLOAT InfoBarHeight, UI_BottomPanelState *State);
 
 /****************************************************
@@ -46,8 +41,7 @@ UI_DrawBottomPanel(UI_Renderer *UI, UI_BottomPanelState *State)
 	State->BottomPanelHeight = fminf(State->BottomPanelHeight, UI->Height * MAX_PANEL_HEIGHT_PERCENTAGE);
 
 	FLOAT MaxAvailableHeight = UI->Height - INFO_BAR_HEIGHT;
-	struct nk_rect BarRect =
-		nk_rect(0.0f, MaxAvailableHeight - State->BottomPanelHeight, (FLOAT)UI->Width, State->BottomPanelHeight);
+	struct nk_rect BarRect = nk_rect(0.0f, MaxAvailableHeight - State->BottomPanelHeight, (FLOAT)UI->Width, State->BottomPanelHeight);
 
 	if (nk_begin(Ctx, "BottomBar", BarRect, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND))
 	{
@@ -123,6 +117,12 @@ BottomPanelTabArea(struct nk_context *Ctx, const FLOAT TabBarHeight, UI_BottomPa
 		{
 			State->ActiveTab = EBBS_LIGHT_TAB;
 		}
+
+		TabStyle.normal = State->ActiveTab == EBBS_RENDER_TAB ? Ctx->style.button.hover : Ctx->style.button.normal;
+		if (nk_button_label_styled(Ctx, &TabStyle, "Render"))
+		{
+			State->ActiveTab = EBBS_RENDER_TAB;
+		}
 	}
 	nk_layout_row_end(Ctx);
 }
@@ -141,8 +141,7 @@ BottomPanelContentArea(struct nk_context *Ctx, UI_BottomPanelState *State, const
 			for (int i = 0; i < S_NumLogEntries(); ++i)
 			{
 				S_LogEntry Log = S_GetLogEntry(i);
-				nk_text_colored(Ctx, Log.UTF8Buffer, (int)strlen(Log.UTF8Buffer), NK_TEXT_ALIGN_LEFT,
-								LogCategoryToNkColor(Log.Category));
+				nk_text_colored(Ctx, Log.UTF8Buffer, (int)strlen(Log.UTF8Buffer), NK_TEXT_ALIGN_LEFT, LogCategoryToNkColor(Log.Category));
 			}
 			nk_group_end(Ctx);
 		}
@@ -295,6 +294,29 @@ BottomPanelContentArea(struct nk_context *Ctx, UI_BottomPanelState *State, const
 			{
 				nk_layout_row_dynamic(Ctx, 20, 1);
 				nk_label(Ctx, "No model selected", NK_TEXT_CENTERED);
+			}
+			nk_group_end(Ctx);
+		}
+		break;
+	}
+
+	case EBBS_RENDER_TAB: {
+		nk_layout_row_dynamic(Ctx, ContentAreaHeight, 1);
+		if (nk_group_begin(Ctx, "RenderGroup", NK_WINDOW_BORDER))
+		{
+			R_GpuCull *G = State->GpuCull;
+			nk_layout_row_dynamic(Ctx, 22, 1);
+			if (G)
+			{
+				nk_checkbox_label(Ctx, "Freeze culling frustum", &G->bFreezeFrustum);
+
+				CHAR Stats[64];
+				snprintf(Stats, sizeof(Stats), "Chunks submitted to cull: %u", G->DrawCandidatesCount);
+				nk_label(Ctx, Stats, NK_TEXT_LEFT);
+			}
+			else
+			{
+				nk_label(Ctx, "GPU cull state not connected", NK_TEXT_LEFT);
 			}
 			nk_group_end(Ctx);
 		}

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "DirectXMathC.h"
+#include "mesh_chunk.h"
+
+#define FRAME_COUNT 2
 
 typedef struct R_Vertex
 {
@@ -63,6 +66,7 @@ typedef struct R_MeshConstants
 {
 	R_MVP MVP;
 	XMMATRIX Normal;
+	XMMATRIX Mvp;
 } R_MeshConstants;
 
 typedef struct R_LightBillboardConstants
@@ -77,7 +81,7 @@ typedef struct R_Texture
 	INT Height;
 	INT Channels;
 	PCSTR Name;
-	size_t Size;
+	SIZE_T Size;
 
 	VOID *MipPixels[D3D12_REQ_MIP_LEVELS];
 	UINT MipLevels;
@@ -87,21 +91,21 @@ typedef struct R_Texture
 
 typedef struct R_Primitive
 {
-	D3D12_VERTEX_BUFFER_VIEW VertexBufferView;
-
-	D3D12_INDEX_BUFFER_VIEW IndexBufferView;
+	UINT StartIndex;
 	UINT IndexCount;
 
 	R_PBRConstantBuffer ConstantBuffer;
+	R_MeshChunk *Chunks;
+	UINT ChunksCount;
 } R_Primitive;
 
 typedef struct R_Mesh
 {
 	R_Primitive *OpaquePrimitives;
-	size_t OpaquePrimitivesCount;
+	SIZE_T OpaquePrimitivesCount;
 
 	R_Primitive *BlendedPrimitives;
-	size_t BlendedPrimitivesCount;
+	SIZE_T BlendedPrimitivesCount;
 } R_Mesh;
 
 typedef struct R_Node
@@ -117,14 +121,21 @@ typedef struct R_Model
 	PSTR Name;
 
 	R_Node *Nodes;
-	size_t NodesCount;
+	SIZE_T NodesCount;
 
 	XMFLOAT3 Position;
 	XMFLOAT3 Rotation;
 	XMFLOAT3 Scale;
 
 	R_Texture *Images;
-	size_t ImagesCount;
+	SIZE_T ImagesCount;
 
 	BOOL Visible;
 } R_Model;
+
+typedef struct DrawItem
+{
+	CONST R_Node *Node;
+	UINT64 CbOffset; // offset of this node's R_MeshConstants in MeshDataUploadBuffer
+	FLOAT SquaredDistFromCameraToNodeOrigin;
+} DrawItem;

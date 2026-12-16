@@ -16,6 +16,7 @@ cbuffer MeshData : register(b0)
     row_major float4x4 view;
     row_major float4x4 proj;
     row_major float4x4 normalMatrix;
+    row_major float4x4 mvp;
 };
 
 cbuffer PBRData : register(b1)
@@ -72,14 +73,14 @@ struct PSIn
     float2 uv : TEXCOORD0;
 };
 
-PSIn VSMain(VSIn v)
+float4 ComputeClipPos(float3 p)
 {
-    PSIn o;
-    o.pos = mul(float4(v.pos, 1.0), mul(model, mul(view, proj)));
-    o.fragPos = mul(float4(v.pos, 1.0), model).xyz;
-    o.norm = normalize(mul(float4(v.norm, 0.0), normalMatrix).xyz);
-    o.tangent = float4(mul(v.tangent.xyz, (float3x3) normalMatrix), v.tangent.w);
-    
+    precise float4 clip = mul(float4(p, 1.0), mvp);
+    return clip;
+}
+
+float2 TransformUV(float2 uv)
+{
     // KHR_texture_transform
     float s, c;
     sincos(uvRotation, s, c);
@@ -88,7 +89,18 @@ PSIn VSMain(VSIn v)
        -s * uvScale.y, c * uvScale.y, 0.0,
         uvOffset.x, uvOffset.y, 1.0
     );
-    o.uv = mul(float3(v.uv, 1.0), uvMatrix).xy;
+    return mul(float3(uv, 1.0), uvMatrix).xy;
+}
+
+PSIn VSMain(VSIn v)
+{
+    PSIn o;
+    precise float4 clipPos = ComputeClipPos(v.pos);
+    o.pos = clipPos;
+    o.fragPos = mul(float4(v.pos, 1.0), model).xyz;
+    o.norm = normalize(mul(float4(v.norm, 0.0), normalMatrix).xyz);
+    o.tangent = float4(mul(v.tangent.xyz, (float3x3) normalMatrix), v.tangent.w);
+    o.uv = TransformUV(v.uv);
     
     return o;
 }

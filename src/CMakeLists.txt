@@ -1,6 +1,7 @@
 ﻿set(CORE_SOURCES "core/camera.c" "core/memory.c" "core/timer.c" "core/engine.c" "core/log.c" "error/error.c" "core/grid.c")
 set(RENDERER_SOURCES "renderer/renderer.c" "renderer/shader.c" "renderer/light.c" "renderer/texture.c"
-"renderer/billboard.c" "renderer/cubemap.c" "renderer/block_compression.c")
+"renderer/billboard.c" "renderer/cubemap.c" "renderer/block_compression.c"
+"renderer/gpu_cull.c" "renderer/mesh_chunk.c")
 set(WIN32_SOURCES "win32/win_main.c" "win32/win_path.c" "win32/file_dialog.c")
 set(UI_SOURCES "ui/sendai_nk.c" "ui/ui.c" "ui/ui_bottom_panel.c" "ui/ui_top_bar.c" "ui/ui_tool_bar.c")
 set(GLTF_SOURCES "assets/gltf.c" "assets/dds_loader.c")
@@ -12,7 +13,7 @@ set(RENDERER_HEADERS "renderer/renderer.h" "renderer/render_types.h" "renderer/s
 "renderer/billboard.h" "renderer/cubemap.h" "renderer/block_compression.h")
 set(WIN32_HEADERS "win32/win_path.h" "win32/str_helper.h" "win32/file_dialog.h")
 set(UI_HEADERS "ui/sendai_nk.h" "ui/ui.h" "ui/ui_bottom_panel.h" "ui/ui_top_bar.h" "ui/ui_tool_bar.h")
-set(DX_HELPERS "dx_helpers/barrier_helpers.h" "dx_helpers/desc_helpers.h")
+set(DX_HELPERS "dx_helpers/barrier_helpers.h" "dx_helpers/desc_helpers.h" "dx_helpers/cmd_list_helpers.h")
 set(GLTF_HEADERS "assets/gltf.h" "assets/dds_loader.h")
 set(HEADER_FILES ${CORE_HEADERS} ${WIN32_HEADERS} ${RENDERER_HEADERS} ${UI_HEADERS} ${DX_HELPERS} ${GLTF_HEADERS})
 

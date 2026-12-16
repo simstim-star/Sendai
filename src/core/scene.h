@@ -9,8 +9,8 @@ typedef struct ID3D12RootSignature ID3D12RootSignature;
 typedef struct S_Scene
 {
 	R_Model *Models;
-	size_t ModelsCount;
-	size_t ModelsCapacity;
+	SIZE_T ModelsCount;
+	SIZE_T ModelsCapacity;
 
 	R_SceneData Data;
 	BYTE ActiveLightMask;

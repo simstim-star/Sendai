@@ -1,6 +1,7 @@
 #include "core/pch.h"
 
 #include "block_compression.h"
+#include "dx_helpers/cmd_list_helpers.h"
 #include "error/error.h"
 #include "renderer.h"
 #include "texture.h"
@@ -18,7 +19,7 @@
 
 static UINT8 __WHITE_PIXEL[] = {255, 255, 255, 255};
 
-static const R_Texture WHITE_TEXTURE = {
+static CONST R_Texture WHITE_TEXTURE = {
   .Name = "fallback_white",
   .Width = 1,
   .Height = 1,
@@ -63,7 +64,7 @@ R_CreateUITexture(PCWSTR Path, R_Core *Renderer, UINT nkSlotIndex)
 }
 
 GPUTexture
-R_UploadTexture(R_Core *const Renderer, const R_Texture *const Source)
+R_UploadTexture(R_Core *CONST Renderer, CONST R_Texture *CONST Source)
 {
 	ptrdiff_t TextureIndex = shgeti(Renderer->Textures, Source->Name);
 	if (TextureIndex != -1)
@@ -97,8 +98,7 @@ R_UploadTexture(R_Core *const Renderer, const R_Texture *const Source)
 	};
 
 	D3D12_CPU_DESCRIPTOR_HANDLE CpuDescHandle = M_CpuDescriptorHandle(
-		Renderer->TexturesHeap,
-		(SIZE_T)SlotIndex * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV]);
+		Renderer->TexturesHeap, (SIZE_T)SlotIndex * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV]);
 
 	D3D12_SHADER_RESOURCE_VIEW_DESC SrvDesc = {
 	  .Format = TextureFormat,
@@ -158,7 +158,7 @@ R_CreateHDRTexture(PCWSTR Path, R_Core *Renderer)
 }
 
 ID3D12Resource *
-R_CommandCreateTextureGPU(R_Core *const Renderer, const R_Texture *const SourceTexture)
+R_CommandCreateTextureGPU(R_Core *CONST Renderer, CONST R_Texture *CONST SourceTexture)
 {
 	D3D12_RESOURCE_DESC TexDesc = {
 	  .Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D,
@@ -171,10 +171,10 @@ R_CommandCreateTextureGPU(R_Core *const Renderer, const R_Texture *const SourceT
 	  .Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
 	  .Flags = D3D12_RESOURCE_FLAG_NONE,
 	};
-	ID3D12Resource *Texture;
+	ID3D12Resource *Texture = NULL;
 	D3D12_HEAP_PROPERTIES HeapDefault = {.Type = D3D12_HEAP_TYPE_DEFAULT};
-	HRESULT hr = ID3D12Device_CreateCommittedResource(Renderer->Device, &HeapDefault, D3D12_HEAP_FLAG_NONE, &TexDesc,
-													  D3D12_RESOURCE_STATE_COPY_DEST, NULL, &IID_ID3D12Resource, &Texture);
+	HRESULT hr = ID3D12Device_CreateCommittedResource(Renderer->Device, &HeapDefault, D3D12_HEAP_FLAG_NONE, &TexDesc, D3D12_RESOURCE_STATE_COPY_DEST,
+													  NULL, &IID_ID3D12Resource, &Texture);
 	ExitIfFailed(hr);
 
 	D3D12_PLACED_SUBRESOURCE_FOOTPRINT Layouts[D3D12_REQ_MIP_LEVELS];
@@ -182,8 +182,8 @@ R_CommandCreateTextureGPU(R_Core *const Renderer, const R_Texture *const SourceT
 	UINT64 RowSizeInBytes[D3D12_REQ_MIP_LEVELS];
 	UINT64 TotalUploadSize = 0;
 
-	ID3D12Device_GetCopyableFootprints(Renderer->Device, &TexDesc, 0, SourceTexture->MipLevels, 0, Layouts, NumRows,
-									   RowSizeInBytes, &TotalUploadSize);
+	ID3D12Device_GetCopyableFootprints(Renderer->Device, &TexDesc, 0, SourceTexture->MipLevels, 0, Layouts, NumRows, RowSizeInBytes,
+									   &TotalUploadSize);
 
 	UINT64 Offset = R_SuballocateTextureUpload(Renderer, TotalUploadSize);
 	UINT8 *pUploadBufferBase = Renderer->TextureUploadBuffer.BaseMappedPtr + Offset;
@@ -194,8 +194,7 @@ R_CommandCreateTextureGPU(R_Core *const Renderer, const R_Texture *const SourceT
 		UINT8 *pSource = (UINT8 *)SourceTexture->MipPixels[MipLevel];
 		for (UINT Row = 0; Row < NumRows[MipLevel]; Row++)
 		{
-			memcpy(pDestination + (Row * Layouts[MipLevel].Footprint.RowPitch), pSource + (Row * RowSizeInBytes[MipLevel]),
-				   RowSizeInBytes[MipLevel]);
+			memcpy(pDestination + (Row * Layouts[MipLevel].Footprint.RowPitch), pSource + (Row * RowSizeInBytes[MipLevel]), RowSizeInBytes[MipLevel]);
 		}
 		D3D12_TEXTURE_COPY_LOCATION DestinationLocation = {
 		  .pResource = Texture,
@@ -208,30 +207,16 @@ R_CommandCreateTextureGPU(R_Core *const Renderer, const R_Texture *const SourceT
 		  .PlacedFootprint = Layouts[MipLevel],
 		};
 		SourceLocation.PlacedFootprint.Offset += Offset;
-		ID3D12GraphicsCommandList_CopyTextureRegion(Renderer->UploadCommandList, &DestinationLocation, 0, 0, 0, &SourceLocation,
-													NULL);
+		ID3D12GraphicsCommandList_CopyTextureRegion(Renderer->UploadCommandList, &DestinationLocation, 0, 0, 0, &SourceLocation, NULL);
 	}
-
-	D3D12_RESOURCE_BARRIER Barrier = {
-	  .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-	  .Transition =
-		  {
-			.pResource = Texture,
-			.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-			.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST,
-			.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
-		  },
-	};
-	ID3D12GraphicsCommandList_ResourceBarrier(Renderer->UploadCommandList, 1, &Barrier);
-
+	CmdList_RegisterTransition(Renderer->UploadCommandList, Texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 	return Texture;
 }
 
 UINT64
-R_SuballocateTextureUpload(R_Core *const Renderer, UINT64 Size)
+R_SuballocateTextureUpload(R_Core *CONST Renderer, UINT64 Size)
 {
-	UINT64 AlignedOffset =
-		ROUND_UP_POWER_OF_2(Renderer->TextureUploadBuffer.CurrentOffset, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+	UINT64 AlignedOffset = ROUND_UP_POWER_OF_2(Renderer->TextureUploadBuffer.CurrentOffset, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
 
 	if (AlignedOffset + Size > Renderer->TextureUploadBuffer.Size)
 	{
@@ -246,10 +231,10 @@ R_SuballocateTextureUpload(R_Core *const Renderer, UINT64 Size)
 }
 
 UINT32
-R_GetTextureIndex(R_Core *const Renderer, const R_Texture *const Texture)
+R_GetTextureIndex(R_Core *CONST Renderer, CONST R_Texture *CONST Texture)
 {
-	const BOOL HasTexture = Texture && Texture->Name;
-	const R_Texture *const Source = HasTexture ? Texture : &WHITE_TEXTURE;
+	CONST BOOL HasTexture = Texture && Texture->Name;
+	CONST R_Texture *CONST Source = HasTexture ? Texture : &WHITE_TEXTURE;
 	GPUTexture Tex = R_UploadTexture(Renderer, Source);
 	return Tex.HeapIndex;
 }
@@ -263,7 +248,7 @@ R_CalculateMipLevels(INT Width, INT Height)
 VOID
 R_GenerateMips(R_Model *Model, M_Arena *UploadArena)
 {
-	for (size_t i = 0; i < Model->ImagesCount; ++i)
+	for (SIZE_T i = 0; i < Model->ImagesCount; ++i)
 	{
 		R_Texture *Texture = &Model->Images[i];
 
@@ -275,15 +260,15 @@ R_GenerateMips(R_Model *Model, M_Arena *UploadArena)
 		INT CurrentWidth = Texture->Width;
 		INT CurrentHeight = Texture->Height;
 
-		for (size_t MipLevel = 1; MipLevel < Texture->MipLevels; MipLevel++)
+		for (SIZE_T MipLevel = 1; MipLevel < Texture->MipLevels; MipLevel++)
 		{
 			INT NextWidth = CurrentWidth > 1 ? CurrentWidth / 2 : 1;
 			INT NextHeight = CurrentHeight > 1 ? CurrentHeight / 2 : 1;
 
 			Texture->MipPixels[MipLevel] = M_ArenaAlloc(UploadArena, NextWidth * NextHeight * 4);
 
-			stbir_resize_uint8_linear((PUCHAR)Texture->MipPixels[MipLevel - 1], CurrentWidth, CurrentHeight, 0,
-									  (PUCHAR)Texture->MipPixels[MipLevel], NextWidth, NextHeight, 0, STBIR_RGBA);
+			stbir_resize_uint8_linear((PUCHAR)Texture->MipPixels[MipLevel - 1], CurrentWidth, CurrentHeight, 0, (PUCHAR)Texture->MipPixels[MipLevel],
+									  NextWidth, NextHeight, 0, STBIR_RGBA);
 
 			CurrentWidth = NextWidth;
 			CurrentHeight = NextHeight;
@@ -302,16 +287,15 @@ R_UploadDDSResource(R_Core *const Renderer, ID3D12Resource *Texture, D3D12_SUBRE
 	UINT64 RowSizeInBytes[D3D12_REQ_MIP_LEVELS];
 	UINT64 TotalUploadSize = 0;
 
-	ID3D12Device_GetCopyableFootprints(Renderer->Device, &TexDesc, 0, MipLevels, 0, Layouts, NumRows, RowSizeInBytes,
-									   &TotalUploadSize);
+	ID3D12Device_GetCopyableFootprints(Renderer->Device, &TexDesc, 0, MipLevels, 0, Layouts, NumRows, RowSizeInBytes, &TotalUploadSize);
 
-	UINT64 Offset = R_SuballocateTextureUpload(Renderer, TotalUploadSize);
+	CONST UINT64 Offset = R_SuballocateTextureUpload(Renderer, TotalUploadSize);
 	UINT8 *pUploadBufferBase = Renderer->TextureUploadBuffer.BaseMappedPtr + Offset;
 
 	for (UINT MipLevel = 0; MipLevel < MipLevels; MipLevel++)
 	{
 		UINT8 *pDestination = pUploadBufferBase + Layouts[MipLevel].Offset;
-		const UINT8 *pSource = (const UINT8 *)Subresources[MipLevel].pData;
+		CONST UINT8 *pSource = (CONST UINT8 *)Subresources[MipLevel].pData;
 
 		for (UINT Row = 0; Row < NumRows[MipLevel]; Row++)
 		{
@@ -319,33 +303,27 @@ R_UploadDDSResource(R_Core *const Renderer, ID3D12Resource *Texture, D3D12_SUBRE
 				   RowSizeInBytes[MipLevel]);
 		}
 
-		D3D12_TEXTURE_COPY_LOCATION DestLoc = {
-		  .pResource = Texture, .Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, .SubresourceIndex = MipLevel};
-		D3D12_TEXTURE_COPY_LOCATION SrcLoc = {.pResource = Renderer->TextureUploadBuffer.Buffer,
-											  .Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-											  .PlacedFootprint = Layouts[MipLevel]};
+		CONST D3D12_TEXTURE_COPY_LOCATION DestLoc = {
+		  .pResource = Texture,
+		  .Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+		  .SubresourceIndex = MipLevel,
+		};
+		D3D12_TEXTURE_COPY_LOCATION SrcLoc = {
+		  .pResource = Renderer->TextureUploadBuffer.Buffer,
+		  .Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+		  .PlacedFootprint = Layouts[MipLevel],
+		};
 		SrcLoc.PlacedFootprint.Offset += Offset;
 
 		ID3D12GraphicsCommandList_CopyTextureRegion(Renderer->UploadCommandList, &DestLoc, 0, 0, 0, &SrcLoc, NULL);
 	}
-
-	D3D12_RESOURCE_BARRIER Barrier = {
-	  .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-	  .Transition =
-		  {
-			.pResource = Texture,
-			.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-			.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST,
-			.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
-		  },
-	};
-	ID3D12GraphicsCommandList_ResourceBarrier(Renderer->UploadCommandList, 1, &Barrier);
+	CmdList_RegisterTransition(Renderer->UploadCommandList, Texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 }
 
 GPUTexture
 R_UploadTextureFromDDSFile(R_Core *const Renderer, const PWSTR FileName, const PSTR NameKey)
 {
-	ptrdiff_t Index = shgeti(Renderer->Textures, NameKey);
+	const ptrdiff_t Index = shgeti(Renderer->Textures, NameKey);
 	if (Index != -1)
 	{
 		return Renderer->Textures[Index].Texture;
@@ -357,8 +335,7 @@ R_UploadTextureFromDDSFile(R_Core *const Renderer, const PWSTR FileName, const P
 	arrsetlen(Subresources, D3D12_REQ_MIP_LEVELS);
 
 	const INT POTATO_COMPUTER = 1024;
-	HRESULT hr =
-		LoadDDSTextureFromFile(Renderer->Device, FileName, &Texture, &DdsData, Subresources, POTATO_COMPUTER, NULL, NULL);
+	HRESULT hr = LoadDDSTextureFromFile(Renderer->Device, FileName, &Texture, &DdsData, Subresources, POTATO_COMPUTER, NULL, NULL);
 	ExitIfFailed(hr);
 
 	D3D12_RESOURCE_DESC Desc;
@@ -373,10 +350,9 @@ R_UploadTextureFromDDSFile(R_Core *const Renderer, const PWSTR FileName, const P
 	};
 
 	D3D12_CPU_DESCRIPTOR_HANDLE CpuHandle = M_CpuDescriptorHandle(
-		Renderer->TexturesHeap,
-		(SIZE_T)SlotIndex * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV]);
+		Renderer->TexturesHeap, (SIZE_T)SlotIndex * Renderer->DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV]);
 
-	D3D12_SHADER_RESOURCE_VIEW_DESC SrvDesc = {
+	const D3D12_SHADER_RESOURCE_VIEW_DESC SrvDesc = {
 	  .Format = Desc.Format,
 	  .ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
 	  .Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
@@ -384,7 +360,7 @@ R_UploadTextureFromDDSFile(R_Core *const Renderer, const PWSTR FileName, const P
 	};
 	ID3D12Device_CreateShaderResourceView(Renderer->Device, Texture, &SrvDesc, CpuHandle);
 
-	TextureLookup Lookup = {.key = NameKey, .Texture = NewTex};
+	const TextureLookup Lookup = {.key = NameKey, .Texture = NewTex};
 	shputs(Renderer->Textures, Lookup);
 
 	CmdList_SubmitAndWait(Renderer, Renderer->UploadCommandList, Renderer->UploadCommandAllocator);

@@ -36,8 +36,9 @@ typedef struct R_Cubemap
 VOID R_SetupCubemapResources(R_Core *Renderer, R_Cubemap *const Cubemap, UINT Width, UINT Height);
 VOID R_CubemapRelease(R_Cubemap *Cubemap);
 
-VOID CmdList_RegisterDrawSkybox(R_Core *Renderer, XMMATRIX View, XMMATRIX Proj);
-VOID CmdList_RegisterDrawCubemapFaces(R_Core *Renderer,
+VOID XM_CALLCONV CmdList_RegisterDrawSkybox(R_Core *Renderer, FXMMATRIX View, CXMMATRIX Proj);
+VOID CmdList_RegisterDrawCubemapFaces(ID3D12GraphicsCommandList *CmdList,
+									  ID3D12DescriptorHeap *TexturesHeap,
 									  R_Cubemap *Target,
 									  ID3D12PipelineState *PSO,
 									  ID3D12RootSignature *RootSign,

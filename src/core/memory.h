@@ -15,17 +15,17 @@ typedef struct ID3D12Resource ID3D12Resource;
 typedef struct M_Arena
 {
 	UINT8 *Base;
-	size_t SizeReserved;
-	size_t SizeCommitted;
-	size_t Offset;
+	SIZE_T SizeReserved;
+	SIZE_T SizeCommitted;
+	SIZE_T Offset;
 } M_Arena;
 
-M_Arena M_ArenaInit(size_t ReserveSize);
-VOID *M_ArenaAlloc(M_Arena *Arena, size_t Size);
-VOID M_ArenaReset(M_Arena *Arena);
+M_Arena M_ArenaInit(SIZE_T ReserveSize);
+VOID *M_ArenaAlloc(M_Arena *CONST Arena, SIZE_T Size);
+VOID M_ArenaReset(M_Arena *CONST Arena);
 VOID M_ArenaRelease(M_Arena *Arena);
 
-D3D12_GPU_VIRTUAL_ADDRESS M_GpuAddress(ID3D12Resource *Resource, UINT64 Offset);
+D3D12_GPU_VIRTUAL_ADDRESS M_GpuAddress(ID3D12Resource *CONST Resource, CONST UINT64 Offset);
 
 D3D12_CPU_DESCRIPTOR_HANDLE
-M_CpuDescriptorHandle(ID3D12DescriptorHeap *DescHeap, SIZE_T Offset);
+M_CpuDescriptorHandle(ID3D12DescriptorHeap *CONST DescHeap, CONST SIZE_T Offset);
