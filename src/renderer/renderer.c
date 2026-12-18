@@ -78,7 +78,7 @@ R_Init(R_Core *CONST Renderer, HWND hWnd)
 	Renderer->ScissorRect = (D3D12_RECT){0, 0, (LONG)(Renderer->Width), (LONG)(Renderer->Height)};
 	Renderer->State = ERS_OPAQUE;
 	Renderer->bDrawGrid = TRUE;
-	Renderer->bDepthPrepass = TRUE;
+	Renderer->bDepthPrepass = FALSE;
 
 	INT bIsDebugFactory = 0;
 #if defined(_DEBUG)

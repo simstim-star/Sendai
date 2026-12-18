@@ -236,6 +236,7 @@ EngineUpdate(Sendai *CONST Engine)
 	Engine->UI.State.BottomBar.FrameCounter = Engine->FrameCounter;
 	Engine->UI.State.BottomBar.Scene = &Engine->Scene;
 	Engine->UI.State.BottomBar.GpuCull = &Engine->RendererCore.GpuCull;
+	Engine->UI.State.BottomBar.bDepthPrepass = &Engine->RendererCore.bDepthPrepass;
 	Engine->UI.State.ToolBar.Camera = &Engine->Camera;
 	Engine->UI.State.TopBar.Adapter = Engine->RendererCore.Adapter;
 

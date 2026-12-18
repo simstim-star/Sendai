@@ -309,6 +309,7 @@ BottomPanelContentArea(struct nk_context *Ctx, UI_BottomPanelState *State, const
 			if (G)
 			{
 				nk_checkbox_label(Ctx, "Freeze culling frustum", &G->bFreezeFrustum);
+				nk_checkbox_label(Ctx, "Depth prepass", State->bDepthPrepass);
 
 				CHAR Stats[64];
 				snprintf(Stats, sizeof(Stats), "Chunks submitted to cull: %u", G->DrawCandidatesCount);

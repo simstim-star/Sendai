@@ -158,14 +158,14 @@ CmdList_RegisterCulledDraw(R_Core *Renderer, CONST S_Scene *Scene, CONST FXMMATR
 	ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(CmdList, DRAW_ROOTPARAM_IRRADIANCE_INDEX, Renderer->IrradianceMap.GpuSrvHandle);
 	ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(CmdList, DRAW_ROOTPARAM_DRAWS_INDEX, DrawDataAddress);
 
-	D3D12_VERTEX_BUFFER_VIEW VertexBufferView = {
+	CONST D3D12_VERTEX_BUFFER_VIEW VertexBufferView = {
 	  .BufferLocation = ID3D12Resource_GetGPUVirtualAddress(Renderer->VertexBufferDefault),
 	  .SizeInBytes = (UINT)Renderer->CurrentVertexBufferOffset,
 	  .StrideInBytes = sizeof(R_Vertex),
 	};
 	ID3D12GraphicsCommandList_IASetVertexBuffers(CmdList, 0, 1, &VertexBufferView);
 
-	D3D12_INDEX_BUFFER_VIEW IndexBufferView = {
+	CONST D3D12_INDEX_BUFFER_VIEW IndexBufferView = {
 	  .BufferLocation = ID3D12Resource_GetGPUVirtualAddress(Renderer->IndexBufferDefault),
 	  .SizeInBytes = (UINT)Renderer->CurrentIndexBufferOffset,
 	  .Format = DXGI_FORMAT_R32_UINT,

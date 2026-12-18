@@ -16,6 +16,7 @@ typedef struct UI_BottomBarState
 	UINT SelectedLightIndex;
 	S_Scene *Scene;
 	R_GpuCull *GpuCull; 
+	BOOL *bDepthPrepass;
 
 	enum E_BottomBarTab
 	{
