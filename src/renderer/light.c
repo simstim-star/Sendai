@@ -9,8 +9,6 @@
 #include "core/scene.h"
 #include "shaders/sendai/shader_defs.h"
 
-static VOID CmdList_RegisterDrawLightBillboard(CONST R_MeshConstants *CONST MeshConstants, R_Core *CONST Renderer, XMFLOAT3 Tint);
-
 VOID
 R_LightsInit(S_Scene *CONST Scene, CONST R_Camera *CONST Camera)
 {
@@ -69,27 +67,22 @@ CmdList_RegisterDrawLightBillboards(R_Core *CONST Renderer, CONST R_Light *CONST
 		{
 			XMVECTOR LightPos = XMLoadFloat3(&Lights[i].LightPosition);
 			MeshConstants->MVP.Model = XM_MAT_TRANSLATION_FROM_VEC(LightPos);
-			CmdList_RegisterDrawLightBillboard(MeshConstants, Renderer, Lights[i].LightColor);
+
+			CONST R_LightBillboardConstants CB = {.MVP = MeshConstants->MVP, .Tint = Lights[i].LightColor};
+			memcpy(Renderer->MeshDataUploadBufferCpuAddress + Renderer->MeshDataOffset, &CB, sizeof(R_LightBillboardConstants));
+
+			CONST D3D12_GPU_VIRTUAL_ADDRESS UploadBufferAddress = M_GpuAddress(Renderer->MeshDataUploadBuffer, Renderer->MeshDataOffset);
+			ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(Renderer->CommandList, 0, UploadBufferAddress);
+
+			CONST D3D12_VERTEX_BUFFER_VIEW VertexBufferView = {
+			  .BufferLocation = Renderer->BillboardBufferLocation,
+			  .SizeInBytes = sizeof(BILLBOARD_VERTICES),
+			  .StrideInBytes = sizeof(BillboardVertex),
+			};
+			ID3D12GraphicsCommandList_IASetVertexBuffers(Renderer->CommandList, 0, 1, &VertexBufferView);
+			ID3D12GraphicsCommandList_DrawInstanced(Renderer->CommandList, 4, 1, 0, 0);
+
+			Renderer->MeshDataOffset += CB_ALIGN(R_LightBillboardConstants);
 		}
 	}
-}
-
-VOID
-CmdList_RegisterDrawLightBillboard(const R_MeshConstants *const MeshConstants, R_Core *const Renderer, XMFLOAT3 Tint)
-{
-	CONST R_LightBillboardConstants CB = {.MVP = MeshConstants->MVP, .Tint = Tint};
-	memcpy(Renderer->MeshDataUploadBufferCpuAddress + Renderer->MeshDataOffset, &CB, sizeof(R_LightBillboardConstants));
-
-	ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(Renderer->CommandList, 0,
-																M_GpuAddress(Renderer->MeshDataUploadBuffer, Renderer->MeshDataOffset));
-
-	D3D12_VERTEX_BUFFER_VIEW VBV = {
-	  .BufferLocation = Renderer->BillboardBufferLocation,
-	  .SizeInBytes = sizeof(BILLBOARD_VERTICES),
-	  .StrideInBytes = sizeof(BillboardVertex),
-	};
-	ID3D12GraphicsCommandList_IASetVertexBuffers(Renderer->CommandList, 0, 1, &VBV);
-	ID3D12GraphicsCommandList_DrawInstanced(Renderer->CommandList, 4, 1, 0, 0);
-
-	Renderer->MeshDataOffset += CB_ALIGN(R_LightBillboardConstants);
 }

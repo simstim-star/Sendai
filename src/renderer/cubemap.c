@@ -8,22 +8,22 @@
 #include "renderer.h"
 #include <DirectXMathC.h>
 
-static const FLOAT CUBEMAP_CLEAR_COLOR[] = {0.0f, 0.0f, 0.0f, 1.0f};
-static const FLOAT RIGHT_ANGLE_RAD = 1.5708f;
+static CONST FLOAT CUBEMAP_CLEAR_COLOR[] = {0.0f, 0.0f, 0.0f, 1.0f};
+static CONST FLOAT RIGHT_ANGLE_RAD = 1.5708f;
 
-static const XMFLOAT3 LOOK_AT_CUBE_FACES[N_CUBE_FACES] = {
+static CONST XMFLOAT3 LOOK_AT_CUBE_FACES[N_CUBE_FACES] = {
   {1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, /* +X, -X */
   {0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, /* +Y, -Y */
   {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, -1.0f}  /* +Z, -Z */
 };
 
-static const XMFLOAT3 UP_DIRECTION_CUBE_FACES[N_CUBE_FACES] = {
+static CONST XMFLOAT3 UP_DIRECTION_CUBE_FACES[N_CUBE_FACES] = {
   {0.0f, 1.0f, 0.0f},  {0.0f, 1.0f, 0.0f}, /* +X, -X */
   {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, 1.0f}, /* +Y, -Y */
   {0.0f, 1.0f, 0.0f},  {0.0f, 1.0f, 0.0f}  /* +Z, -Z */
 };
 
-static const FLOAT CUBEMAP_VERTICES[] = {
+static CONST FLOAT CUBEMAP_VERTICES[] = {
   -1.0f, 1.0f,	-1.0f, /* 0 */
   1.0f,	 1.0f,	-1.0f, /* 1 */
   1.0f,	 -1.0f, -1.0f, /* 2 */
@@ -34,7 +34,7 @@ static const FLOAT CUBEMAP_VERTICES[] = {
   -1.0f, -1.0f, 1.0f   /* 7 */
 };
 
-static const UINT16 CUBEMAP_INDICES[] = {
+static CONST UINT16 CUBEMAP_INDICES[] = {
   0, 1, 2, 0, 2, 3, /* Front */
   4, 6, 5, 4, 7, 6, /* Back */
   4, 5, 1, 4, 1, 0, /* Top */
@@ -44,7 +44,7 @@ static const UINT16 CUBEMAP_INDICES[] = {
 };
 
 VOID
-R_SetupCubemapResources(R_Core *Renderer, R_Cubemap *const Cubemap, UINT Width, UINT Height)
+R_SetupCubemapResources(R_Core *CONST Renderer, R_Cubemap *CONST Cubemap, CONST UINT Width, CONST UINT Height)
 {
 	Cubemap->Width = Width;
 	Cubemap->Height = Height;
@@ -165,9 +165,9 @@ CmdList_RegisterDrawCubemapFaces(ID3D12GraphicsCommandList *CmdList,
 {
 	CmdList_RegisterTransition(CmdList, Target->Resource, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
-	D3D12_VIEWPORT Viewport = {0.0f, 0.0f, (FLOAT)Target->Width, (FLOAT)Target->Height, 0.0f, 1.0f};
-	D3D12_RECT Scissor = {0, 0, (LONG)Target->Width, (LONG)Target->Height};
+	CONST D3D12_VIEWPORT Viewport = {0.0f, 0.0f, (FLOAT)Target->Width, (FLOAT)Target->Height, 0.0f, 1.0f};
 	ID3D12GraphicsCommandList_RSSetViewports(CmdList, 1, &Viewport);
+	CONST D3D12_RECT Scissor = {0, 0, (LONG)Target->Width, (LONG)Target->Height};
 	ID3D12GraphicsCommandList_RSSetScissorRects(CmdList, 1, &Scissor);
 	ID3D12GraphicsCommandList_IASetPrimitiveTopology(CmdList, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	ID3D12GraphicsCommandList_IASetVertexBuffers(CmdList, 0, 1, &Target->CubeVBView);
@@ -216,24 +216,24 @@ CmdList_RegisterDrawSkybox(R_Core *Renderer, FXMMATRIX View, CXMMATRIX Proj)
 	SkyboxCB.View.r[3] = XMVectorSet(0, 0, 0, 1);
 	SkyboxCB.Proj = XM_DEREF_MATRIX(Proj);
 
-	UINT64 Size = CB_ALIGN(sizeof(SkyboxCB));
 	BYTE *Dest = Renderer->SceneDataUploadBufferCpuAddress + Renderer->SceneDataOffset;
 	memcpy(Dest, &SkyboxCB, sizeof(SkyboxCB));
 
-	ID3D12GraphicsCommandList *CommandList = Renderer->CommandList;
-	ID3D12DescriptorHeap *Heaps[] = {Renderer->TexturesHeap};
-	D3D12_GPU_VIRTUAL_ADDRESS CBAddress = M_GpuAddress(Renderer->SceneDataUploadBuffer, Renderer->SceneDataOffset);
+	CONST UINT64 Size = CB_ALIGN(sizeof(SkyboxCB));
 	Renderer->SceneDataOffset += Size;
 
-	ID3D12GraphicsCommandList_SetDescriptorHeaps(Renderer->CommandList, _countof(Heaps), Heaps);
-	ID3D12GraphicsCommandList_SetPipelineState(CommandList, Renderer->PipelineState[ERS_SKYBOX]);
-	ID3D12GraphicsCommandList_SetGraphicsRootSignature(CommandList, Renderer->RootSignSkybox);
-	ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(CommandList, 0, CBAddress);
-	ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(CommandList, 1, Renderer->Cubemap.GpuSrvHandle);
-	ID3D12GraphicsCommandList_IASetPrimitiveTopology(CommandList, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-	ID3D12GraphicsCommandList_IASetVertexBuffers(CommandList, 0, 1, &Renderer->Cubemap.CubeVBView);
-	ID3D12GraphicsCommandList_IASetIndexBuffer(CommandList, &Renderer->Cubemap.CubeIBView);
-	ID3D12GraphicsCommandList_DrawIndexedInstanced(CommandList, 36, 1, 0, 0, 0);
+	ID3D12GraphicsCommandList *CmdList = Renderer->CommandList;
+	ID3D12DescriptorHeap *Heaps[] = {Renderer->TexturesHeap};
+	ID3D12GraphicsCommandList_SetDescriptorHeaps(CmdList, _countof(Heaps), Heaps);
+	ID3D12GraphicsCommandList_SetPipelineState(CmdList, Renderer->PipelineState[ERS_SKYBOX]);
+	ID3D12GraphicsCommandList_SetGraphicsRootSignature(CmdList, Renderer->RootSignSkybox);
+	D3D12_GPU_VIRTUAL_ADDRESS CBAddress = M_GpuAddress(Renderer->SceneDataUploadBuffer, Renderer->SceneDataOffset);
+	ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(CmdList, 0, CBAddress);
+	ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(CmdList, 1, Renderer->Cubemap.GpuSrvHandle);
+	ID3D12GraphicsCommandList_IASetPrimitiveTopology(CmdList, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	ID3D12GraphicsCommandList_IASetVertexBuffers(CmdList, 0, 1, &Renderer->Cubemap.CubeVBView);
+	ID3D12GraphicsCommandList_IASetIndexBuffer(CmdList, &Renderer->Cubemap.CubeIBView);
+	ID3D12GraphicsCommandList_DrawIndexedInstanced(CmdList, 36, 1, 0, 0, 0);
 }
 
 VOID

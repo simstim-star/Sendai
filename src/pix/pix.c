@@ -3,7 +3,7 @@
 #define PIX_EVENT_ANSI_VERSION 1
 
 VOID
-S_GpuBeginEvent(ID3D12GraphicsCommandList *CommandList, const char *Name)
+S_GpuBeginEvent(ID3D12GraphicsCommandList *CommandList, PCSTR Name)
 {
 	ID3D12GraphicsCommandList_BeginEvent(CommandList, PIX_EVENT_ANSI_VERSION, Name, (UINT)strlen(Name) + 1);
 }

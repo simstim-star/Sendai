@@ -33,7 +33,7 @@ typedef struct R_Cubemap
 	XMMATRIX ViewMatrices[N_CUBE_FACES];
 } R_Cubemap;
 
-VOID R_SetupCubemapResources(R_Core *Renderer, R_Cubemap *const Cubemap, UINT Width, UINT Height);
+VOID R_SetupCubemapResources(R_Core *CONST Renderer, R_Cubemap *CONST Cubemap, CONST UINT Width, CONST UINT Height);
 VOID R_CubemapRelease(R_Cubemap *Cubemap);
 
 VOID XM_CALLCONV CmdList_RegisterDrawSkybox(R_Core *Renderer, FXMMATRIX View, CXMMATRIX Proj);

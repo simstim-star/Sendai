@@ -106,12 +106,12 @@ S_FileOpen(Sendai *CONST Engine)
 VOID
 S_CubemapOpen(Sendai *CONST Engine)
 {
-	PWSTR FilePath = Win32ShowFileDialog(HDRModelsFilter, ARRAYSIZE(HDRModelsFilter));
+	PCWSTR FilePath = Win32ShowFileDialog(HDRModelsFilter, ARRAYSIZE(HDRModelsFilter));
 	if (FilePath == NULL)
 	{
 		return;
 	}
-	GPUTexture HDRTexture = R_CreateHDRTexture(FilePath, &Engine->RendererCore);
+	CONST GPUTexture HDRTexture = R_CreateHDRTexture(FilePath, &Engine->RendererCore);
 	D3D12_GPU_DESCRIPTOR_HANDLE HdrSrvHandle;
 	ID3D12DescriptorHeap_GetGPUDescriptorHandleForHeapStart(Engine->RendererCore.TexturesHeap, &HdrSrvHandle);
 	HdrSrvHandle.ptr += (SIZE_T)HDRTexture.HeapIndex * Engine->RendererCore.DescriptorHandleIncrementSize[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV];

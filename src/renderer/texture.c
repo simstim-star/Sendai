@@ -30,10 +30,14 @@ static CONST R_Texture WHITE_TEXTURE = {
   .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
 };
 
+GPUTexture UploadTexture(R_Core *CONST Renderer, CONST R_Texture *CONST Source);
+ID3D12Resource *CommandCreateTextureGPU(R_Core *CONST Renderer, CONST R_Texture *CONST Source);
+VOID UploadDDSResource(R_Core *CONST Renderer, ID3D12Resource *Texture, D3D12_SUBRESOURCE_DATA *Subresources, UINT MipLevels);
+
 VOID
 R_CreateUITexture(PCWSTR Path, R_Core *Renderer, UINT nkSlotIndex)
 {
-	char PathUTF8[MAX_PATH * 4];
+	CHAR PathUTF8[MAX_PATH * 4];
 	W_TO_UTF8(Path, PathUTF8, UTF8_SIZE(Path));
 
 	if (shgeti(Renderer->Textures, PathUTF8) != -1)
@@ -43,7 +47,7 @@ R_CreateUITexture(PCWSTR Path, R_Core *Renderer, UINT nkSlotIndex)
 
 	INT W, H;
 	UINT8 *Pixels = stbi_load(PathUTF8, &W, &H, NULL, 4);
-	R_Texture Source = (R_Texture){
+	CONST R_Texture Source = (R_Texture){
 	  .Height = H,
 	  .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
 	  .Width = W,
@@ -53,7 +57,7 @@ R_CreateUITexture(PCWSTR Path, R_Core *Renderer, UINT nkSlotIndex)
 	};
 
 	GPUTexture NewTex = {0};
-	NewTex.GpuTexture = R_CommandCreateTextureGPU(Renderer, &Source);
+	NewTex.GpuTexture = CommandCreateTextureGPU(Renderer, &Source);
 	UI_SetTextureInNkHeap(nkSlotIndex, NewTex.GpuTexture);
 
 	TextureLookup Lookup = {.key = PathUTF8, .Texture = NewTex};
@@ -63,10 +67,114 @@ R_CreateUITexture(PCWSTR Path, R_Core *Renderer, UINT nkSlotIndex)
 	CmdList_SubmitAndWait(Renderer, Renderer->UploadCommandList, Renderer->UploadCommandAllocator);
 }
 
-GPUTexture
-R_UploadTexture(R_Core *CONST Renderer, CONST R_Texture *CONST Source)
+VOID
+R_CreateCustomTexture(PCWSTR Path, R_Core *Renderer)
 {
-	ptrdiff_t TextureIndex = shgeti(Renderer->Textures, Source->Name);
+	char PathUTF8[MAX_PATH * 4];
+	W_TO_UTF8(Path, PathUTF8, UTF8_SIZE(Path));
+	INT W, H;
+	UINT8 *Pixels = stbi_load(PathUTF8, &W, &H, NULL, 4);
+	R_Texture Source = (R_Texture){
+	  .Height = H,
+	  .Width = W,
+	  .Name = PathUTF8,
+	  .MipLevels = 1,
+	  .MipPixels[0] = Pixels,
+	  .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+	};
+	UploadTexture(Renderer, &Source);
+	stbi_image_free(Pixels);
+	CmdList_SubmitAndWait(Renderer, Renderer->UploadCommandList, Renderer->UploadCommandAllocator);
+}
+
+GPUTexture
+R_CreateHDRTexture(PCWSTR Path, R_Core *Renderer)
+{
+	CHAR PathUTF8[MAX_PATH * 4];
+	W_TO_UTF8(Path, PathUTF8, UTF8_SIZE(Path));
+	INT W, H, NumberOfComponents;
+	FLOAT *Pixels = stbi_loadf(PathUTF8, &W, &H, &NumberOfComponents, 4);
+	R_Texture Source = (R_Texture){
+	  .Height = H,
+	  .Width = W,
+	  .Name = PathUTF8,
+	  .MipLevels = 1,
+	  .MipPixels[0] = Pixels,
+	  .Format = DXGI_FORMAT_R32G32B32A32_FLOAT,
+	};
+	GPUTexture HDRTexture = UploadTexture(Renderer, &Source);
+	stbi_image_free(Pixels);
+	CmdList_SubmitAndWait(Renderer, Renderer->UploadCommandList, Renderer->UploadCommandAllocator);
+	return HDRTexture;
+}
+
+UINT64
+R_SuballocateTextureUpload(R_Core *CONST Renderer, UINT64 Size)
+{
+	UINT64 AlignedOffset = ROUND_UP_POWER_OF_2(Renderer->TextureUploadBuffer.CurrentOffset, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+
+	if (AlignedOffset + Size > Renderer->TextureUploadBuffer.Size)
+	{
+		assert(Size <= Renderer->TextureUploadBuffer.Size);
+		CmdList_SubmitAndWait(Renderer, Renderer->UploadCommandList, Renderer->UploadCommandAllocator);
+		Renderer->TextureUploadBuffer.CurrentOffset = Size;
+		return 0;
+	}
+
+	Renderer->TextureUploadBuffer.CurrentOffset = AlignedOffset + Size;
+	return AlignedOffset;
+}
+
+UINT32
+R_GetTextureIndex(R_Core *CONST Renderer, CONST R_Texture *CONST Texture)
+{
+	CONST BOOL HasTexture = Texture && Texture->Name;
+	CONST R_Texture *CONST Source = HasTexture ? Texture : &WHITE_TEXTURE;
+	GPUTexture Tex = UploadTexture(Renderer, Source);
+	return Tex.HeapIndex;
+}
+
+UINT
+R_CalculateMipLevels(INT Width, INT Height)
+{
+	return 1 + (UINT32)floorf(log2f((FLOAT)max(Width, Height)));
+}
+
+VOID
+R_GenerateMips(R_Model *Model, M_Arena *UploadArena)
+{
+	for (SIZE_T i = 0; i < Model->ImagesCount; ++i)
+	{
+		R_Texture *Texture = &Model->Images[i];
+
+		if (Texture->MipPixels[0] == NULL || Texture->MipLevels <= 1)
+		{
+			continue;
+		}
+
+		INT CurrentWidth = Texture->Width;
+		INT CurrentHeight = Texture->Height;
+
+		for (SIZE_T MipLevel = 1; MipLevel < Texture->MipLevels; MipLevel++)
+		{
+			INT NextWidth = CurrentWidth > 1 ? CurrentWidth / 2 : 1;
+			INT NextHeight = CurrentHeight > 1 ? CurrentHeight / 2 : 1;
+
+			Texture->MipPixels[MipLevel] = M_ArenaAlloc(UploadArena, NextWidth * NextHeight * 4);
+
+			stbir_resize_uint8_linear((PUCHAR)Texture->MipPixels[MipLevel - 1], CurrentWidth, CurrentHeight, 0, (PUCHAR)Texture->MipPixels[MipLevel],
+									  NextWidth, NextHeight, 0, STBIR_RGBA);
+
+			CurrentWidth = NextWidth;
+			CurrentHeight = NextHeight;
+		}
+	}
+}
+
+GPUTexture
+UploadTexture(R_Core *CONST Renderer, CONST R_Texture *CONST Source)
+{
+	CONST ptrdiff_t TextureIndex = shgeti(Renderer->Textures, Source->Name);
 	if (TextureIndex != -1)
 	{
 		return Renderer->Textures[TextureIndex].Texture;
@@ -79,14 +187,14 @@ R_UploadTexture(R_Core *CONST Renderer, CONST R_Texture *CONST Source)
 	UINT8 *CompressedBlob = NULL;
 	if (R_TryBlockCompressRGBA8(Source, &Compressed, &CompressedBlob))
 	{
-		UploadedTexture = R_CommandCreateTextureGPU(Renderer, &Compressed);
+		UploadedTexture = CommandCreateTextureGPU(Renderer, &Compressed);
 		TextureFormat = Compressed.Format;
 		TextureMipLevels = Compressed.MipLevels;
 		free(CompressedBlob);
 	}
 	else
 	{
-		UploadedTexture = R_CommandCreateTextureGPU(Renderer, Source);
+		UploadedTexture = CommandCreateTextureGPU(Renderer, Source);
 		TextureFormat = Source->Format;
 		TextureMipLevels = Source->MipLevels;
 	}
@@ -116,49 +224,8 @@ R_UploadTexture(R_Core *CONST Renderer, CONST R_Texture *CONST Source)
 	return NewGPUTexture;
 }
 
-VOID
-R_CreateCustomTexture(PCWSTR Path, R_Core *Renderer)
-{
-	char PathUTF8[MAX_PATH * 4];
-	W_TO_UTF8(Path, PathUTF8, UTF8_SIZE(Path));
-	INT W, H;
-	UINT8 *Pixels = stbi_load(PathUTF8, &W, &H, NULL, 4);
-	R_Texture Source = (R_Texture){
-	  .Height = H,
-	  .Width = W,
-	  .Name = PathUTF8,
-	  .MipLevels = 1,
-	  .MipPixels[0] = Pixels,
-	  .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
-	};
-	R_UploadTexture(Renderer, &Source);
-	stbi_image_free(Pixels);
-	CmdList_SubmitAndWait(Renderer, Renderer->UploadCommandList, Renderer->UploadCommandAllocator);
-}
-
-GPUTexture
-R_CreateHDRTexture(PCWSTR Path, R_Core *Renderer)
-{
-	char PathUTF8[MAX_PATH * 4];
-	W_TO_UTF8(Path, PathUTF8, UTF8_SIZE(Path));
-	INT W, H, NumberOfComponents;
-	FLOAT *Pixels = stbi_loadf(PathUTF8, &W, &H, &NumberOfComponents, 4);
-	R_Texture Source = (R_Texture){
-	  .Height = H,
-	  .Width = W,
-	  .Name = PathUTF8,
-	  .MipLevels = 1,
-	  .MipPixels[0] = Pixels,
-	  .Format = DXGI_FORMAT_R32G32B32A32_FLOAT,
-	};
-	GPUTexture HDRTexture = R_UploadTexture(Renderer, &Source);
-	stbi_image_free(Pixels);
-	CmdList_SubmitAndWait(Renderer, Renderer->UploadCommandList, Renderer->UploadCommandAllocator);
-	return HDRTexture;
-}
-
 ID3D12Resource *
-R_CommandCreateTextureGPU(R_Core *CONST Renderer, CONST R_Texture *CONST SourceTexture)
+CommandCreateTextureGPU(R_Core *CONST Renderer, CONST R_Texture *CONST SourceTexture)
 {
 	D3D12_RESOURCE_DESC TexDesc = {
 	  .Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D,
@@ -213,71 +280,8 @@ R_CommandCreateTextureGPU(R_Core *CONST Renderer, CONST R_Texture *CONST SourceT
 	return Texture;
 }
 
-UINT64
-R_SuballocateTextureUpload(R_Core *CONST Renderer, UINT64 Size)
-{
-	UINT64 AlignedOffset = ROUND_UP_POWER_OF_2(Renderer->TextureUploadBuffer.CurrentOffset, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
-
-	if (AlignedOffset + Size > Renderer->TextureUploadBuffer.Size)
-	{
-		assert(Size <= Renderer->TextureUploadBuffer.Size);
-		CmdList_SubmitAndWait(Renderer, Renderer->UploadCommandList, Renderer->UploadCommandAllocator);
-		Renderer->TextureUploadBuffer.CurrentOffset = Size;
-		return 0;
-	}
-
-	Renderer->TextureUploadBuffer.CurrentOffset = AlignedOffset + Size;
-	return AlignedOffset;
-}
-
-UINT32
-R_GetTextureIndex(R_Core *CONST Renderer, CONST R_Texture *CONST Texture)
-{
-	CONST BOOL HasTexture = Texture && Texture->Name;
-	CONST R_Texture *CONST Source = HasTexture ? Texture : &WHITE_TEXTURE;
-	GPUTexture Tex = R_UploadTexture(Renderer, Source);
-	return Tex.HeapIndex;
-}
-
-UINT
-R_CalculateMipLevels(INT Width, INT Height)
-{
-	return 1 + (UINT32)floorf(log2f((FLOAT)max(Width, Height)));
-}
-
 VOID
-R_GenerateMips(R_Model *Model, M_Arena *UploadArena)
-{
-	for (SIZE_T i = 0; i < Model->ImagesCount; ++i)
-	{
-		R_Texture *Texture = &Model->Images[i];
-
-		if (Texture->MipPixels[0] == NULL || Texture->MipLevels <= 1)
-		{
-			continue;
-		}
-
-		INT CurrentWidth = Texture->Width;
-		INT CurrentHeight = Texture->Height;
-
-		for (SIZE_T MipLevel = 1; MipLevel < Texture->MipLevels; MipLevel++)
-		{
-			INT NextWidth = CurrentWidth > 1 ? CurrentWidth / 2 : 1;
-			INT NextHeight = CurrentHeight > 1 ? CurrentHeight / 2 : 1;
-
-			Texture->MipPixels[MipLevel] = M_ArenaAlloc(UploadArena, NextWidth * NextHeight * 4);
-
-			stbir_resize_uint8_linear((PUCHAR)Texture->MipPixels[MipLevel - 1], CurrentWidth, CurrentHeight, 0, (PUCHAR)Texture->MipPixels[MipLevel],
-									  NextWidth, NextHeight, 0, STBIR_RGBA);
-
-			CurrentWidth = NextWidth;
-			CurrentHeight = NextHeight;
-		}
-	}
-}
-
-VOID
-R_UploadDDSResource(R_Core *const Renderer, ID3D12Resource *Texture, D3D12_SUBRESOURCE_DATA *Subresources, UINT MipLevels)
+UploadDDSResource(R_Core *const Renderer, ID3D12Resource *Texture, D3D12_SUBRESOURCE_DATA *Subresources, UINT MipLevels)
 {
 	D3D12_RESOURCE_DESC TexDesc;
 	ID3D12Resource_GetDesc(Texture, &TexDesc);
@@ -341,7 +345,7 @@ R_UploadTextureFromDDSFile(R_Core *const Renderer, const PWSTR FileName, const P
 	D3D12_RESOURCE_DESC Desc;
 	ID3D12Resource_GetDesc(Texture, &Desc);
 
-	R_UploadDDSResource(Renderer, Texture, Subresources, Desc.MipLevels);
+	UploadDDSResource(Renderer, Texture, Subresources, Desc.MipLevels);
 
 	UINT32 SlotIndex = Renderer->TexturesCount++;
 	GPUTexture NewTex = {

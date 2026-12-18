@@ -71,7 +71,6 @@ R_CompileShader(PCWSTR FilePath, R_ShaderInfo ShaderInfo, ID3DBlob **Blob)
 	ID3DBlob *ErrorBlob = NULL;
 	HRESULT hr = D3DCompileFromFile(FilePath, NULL, D3D_COMPILE_STANDARD_FILE_INCLUDE, ShaderInfo.Entrypoint, ShaderInfo.Target, CompileFlags, 0,
 									Blob, &ErrorBlob);
-
 	if (ErrorBlob)
 	{
 		OutputDebugString(ID3D10Blob_GetBufferPointer(ErrorBlob));

@@ -127,6 +127,6 @@ typedef struct R_Core
 VOID R_Init(R_Core *CONST Renderer, HWND hWnd);
 VOID R_Destroy(R_Core *Renderer);
 VOID R_Draw(R_Core *CONST Renderer, CONST S_Scene *CONST Scene, CONST R_Camera *CONST Camera);
-VOID R_SwapchainResize(R_Core *CONST Renderer, INT Width, INT Height);
+VOID R_SwapchainResize(R_Core *CONST Renderer, CONST INT Width, CONST INT Height);
 
-VOID CmdList_SubmitAndWait(R_Core *CONST Renderer, ID3D12GraphicsCommandList *CommandList, ID3D12CommandAllocator *CommandAllocator);
+VOID CmdList_SubmitAndWait(R_Core *CONST Renderer, ID3D12GraphicsCommandList *CONST CommandList, ID3D12CommandAllocator *CONST CommandAllocator);

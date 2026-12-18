@@ -3,11 +3,11 @@
 #include "file_dialog.h"
 #include <shobjidl.h>
 
-const COMDLG_FILTERSPEC GLTFModelsFilter[] = {{L"glTF Models", L"*.gltf;*.glb"}, {L"All Files", L"*.*"}};
-const COMDLG_FILTERSPEC HDRModelsFilter[] = {{L"HDR Files", L"*.hdr"}, {L"All Files", L"*.*"}};
+CONST COMDLG_FILTERSPEC GLTFModelsFilter[] = {{L"glTF Models", L"*.gltf;*.glb"}, {L"All Files", L"*.*"}};
+CONST COMDLG_FILTERSPEC HDRModelsFilter[] = {{L"HDR Files", L"*.hdr"}, {L"All Files", L"*.*"}};
 
 PWSTR
-Win32ShowFileDialog(const COMDLG_FILTERSPEC *const Filters, UINT FiltersSize)
+Win32ShowFileDialog(CONST COMDLG_FILTERSPEC *CONST Filters, UINT FiltersSize)
 {
 	HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 	if (FAILED(hr))

@@ -66,7 +66,6 @@ typedef struct R_MeshConstants
 {
 	R_MVP MVP;
 	XMMATRIX Normal;
-	XMMATRIX Mvp;
 } R_MeshConstants;
 
 typedef struct R_LightBillboardConstants

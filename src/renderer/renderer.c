@@ -44,7 +44,7 @@ static VOID SetRtvBuffers(R_Core *CONST Renderer, UINT NumBuffers);
 static VOID GetAdapter(IDXGIFactory2 *Factory, R_Core *Renderer);
 
 static VOID SignalAndWait(R_Core *CONST Renderer);
-static VOID WaitForFenceValue(R_Core *CONST Renderer, UINT64 Value);
+static VOID WaitForFenceValue(R_Core *CONST Renderer, CONST UINT64 Value);
 
 static VOID CreateSceneResources(R_Core *CONST Renderer);
 static VOID CreateBaseEngineTextures(R_Core *CONST Renderer);
@@ -245,10 +245,10 @@ CmdList_Submit(CONST R_Core *CONST Renderer)
 }
 
 VOID
-CmdList_SubmitAndWait(R_Core *CONST Renderer, ID3D12GraphicsCommandList *CommandList, ID3D12CommandAllocator *CommandAllocator)
+CmdList_SubmitAndWait(R_Core *CONST Renderer, ID3D12GraphicsCommandList *CONST CommandList, ID3D12CommandAllocator *CONST CommandAllocator)
 {
-	HRESULT hr = ID3D12GraphicsCommandList_Close(CommandList);
-	ExitIfFailed(hr);
+	ExitIfFailed(ID3D12GraphicsCommandList_Close(CommandList));
+
 	ID3D12CommandList *CmdLists[] = {(ID3D12CommandList *)CommandList};
 	ID3D12CommandQueue_ExecuteCommandLists(Renderer->CommandQueue, 1, CmdLists);
 	SignalAndWait(Renderer);
@@ -257,7 +257,7 @@ CmdList_SubmitAndWait(R_Core *CONST Renderer, ID3D12GraphicsCommandList *Command
 }
 
 VOID
-R_SwapchainResize(R_Core *CONST Renderer, INT Width, INT Height)
+R_SwapchainResize(R_Core *CONST Renderer, CONST INT Width, CONST INT Height)
 {
 	SignalAndWait(Renderer);
 
@@ -363,18 +363,16 @@ R_Destroy(R_Core *Renderer)
 VOID
 SignalAndWait(R_Core *CONST Renderer)
 {
-	HRESULT hr = ID3D12CommandQueue_Signal(Renderer->CommandQueue, Renderer->Fence, ++Renderer->FenceValue);
-	ExitIfFailed(hr);
+	ExitIfFailed(ID3D12CommandQueue_Signal(Renderer->CommandQueue, Renderer->Fence, ++Renderer->FenceValue));
 	WaitForFenceValue(Renderer, Renderer->FenceValue);
 }
 
 VOID
-WaitForFenceValue(R_Core *CONST Renderer, UINT64 Value)
+WaitForFenceValue(R_Core *CONST Renderer, CONST UINT64 Value)
 {
 	if (ID3D12Fence_GetCompletedValue(Renderer->Fence) < Value)
 	{
-		HRESULT hr = ID3D12Fence_SetEventOnCompletion(Renderer->Fence, Value, Renderer->FenceEvent);
-		ExitIfFailed(hr);
+		ExitIfFailed(ID3D12Fence_SetEventOnCompletion(Renderer->Fence, Value, Renderer->FenceEvent));
 		WaitForSingleObject(Renderer->FenceEvent, INFINITE);
 	}
 }
@@ -410,7 +408,7 @@ BuildBlendedList(CONST S_Scene *CONST Scene, R_Core *CONST Renderer, R_MeshConst
 			continue;
 		}
 
-		XMMATRIX M = R_ModelToWorld(Model);
+		CONST XMMATRIX ModelToWorld = R_ModelToWorld(Model);
 
 		for (SIZE_T NodeIndex = 0; NodeIndex < Model->NodesCount; ++NodeIndex)
 		{
@@ -421,9 +419,7 @@ BuildBlendedList(CONST S_Scene *CONST Scene, R_Core *CONST Renderer, R_MeshConst
 			}
 
 			MeshConstants->MVP.Model = XMLoadFloat4x4(&Node->ModelMatrix);
-			MeshConstants->MVP.Model = XM_MAT_MULT(MeshConstants->MVP.Model, M);
-			XMMATRIX VP = XM_MAT_MULT(MeshConstants->MVP.View, MeshConstants->MVP.Proj);
-			MeshConstants->Mvp = XM_MAT_MULT(MeshConstants->MVP.Model, VP);
+			MeshConstants->MVP.Model = XM_MAT_MULT(MeshConstants->MVP.Model, ModelToWorld);
 
 			XMFLOAT4X4 ModelFloat;
 			XM_STORE_FLOAT4X4(&ModelFloat, MeshConstants->MVP.Model);
