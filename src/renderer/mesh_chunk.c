@@ -121,6 +121,7 @@ R_BuildChunks(CONST UINT8 *CONST pFirstPosition,
 			continue;
 		}
 
+		// this is bad, but I still need to think how to implement a proper realloc on my Arena
 		if (UsedCapacity == ChunkCapacity)
 		{
 			ChunkCapacity *= 2;
@@ -129,6 +130,7 @@ R_BuildChunks(CONST UINT8 *CONST pFirstPosition,
 			{
 				return FALSE; // indices may be partially rewritten
 			}
+			memcpy(Grown, Chunks, UsedCapacity * sizeof(R_MeshChunk));
 			Chunks = Grown;
 		}
 
