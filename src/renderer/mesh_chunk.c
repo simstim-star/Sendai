@@ -5,6 +5,11 @@
 
 #define MAX_TRIANGLES_PER_CHUNK 8192
 
+// every leaf comes from halving a range larger than MAX_TRIANGLES_PER_CHUNK, so a split leaf has
+// at least MAX/2 triangles. the only way for it to have less triangles is if it didn't need to be
+// split (ie. #triangles < MAX_TRIANGLES_PER_CHUNK) and we deal with it in the code below
+#define MIN_TRIANGLES_PER_SPLIT_LEAF (MAX_TRIANGLES_PER_CHUNK / 2)
+
 typedef struct MeshChunk
 {
 	FLOAT Centroid[3];
@@ -65,11 +70,12 @@ R_BuildChunks(CONST UINT8 *CONST pFirstPosition,
 		Triangles[IthTriangle].Centroid[2] = VerticesPositionsSum[2] * (1.0f / 3.0f);
 	}
 
-	// The capacity below is only an initial guesss.
-	// TriCount / MAX_TRIANGLES_PER_CHUNK = num chunks if every chunk were completely full (ideal case)
-	// * 2 = assuming worst case with average half of the chunks half full
-	// + 1 = to compensate for int division truncation
-	UINT ChunkCapacity = (UINT)(TrianglesCount / MAX_TRIANGLES_PER_CHUNK) * 2 + 1;
+	// ChunkCapacity = upper bound on the number of leaves, so the array never needs to grow
+	// - the leaves partition TrianglesCount triangles and each has at least MIN_TRIANGLES_PER_SPLIT_LEAF
+	//   of them, so leaves <= TrianglesCount / MIN_TRIANGLES_PER_SPLIT_LEAF
+	// - the + 1 covers meshes below that size (MIN_TRIANGLES_PER_SPLIT_LEAF > TrianglesCount), which are a single leaf
+	//   that didn't need to be divided
+	CONST UINT ChunkCapacity = (UINT)(TrianglesCount / MIN_TRIANGLES_PER_SPLIT_LEAF) + 1;
 	UINT UsedCapacity = 0;
 	R_MeshChunk *Chunks = M_ArenaAlloc(Arena, ChunkCapacity * sizeof(R_MeshChunk));
 	if (!Chunks)
@@ -119,19 +125,6 @@ R_BuildChunks(CONST UINT8 *CONST pFirstPosition,
 			Stack[StackIndex++] = (IndiciesRange){MidRangeIndex, CurrentRange.End};
 			Stack[StackIndex++] = (IndiciesRange){CurrentRange.Begin, MidRangeIndex};
 			continue;
-		}
-
-		// this is bad, but I still need to think how to implement a proper realloc on my Arena
-		if (UsedCapacity == ChunkCapacity)
-		{
-			ChunkCapacity *= 2;
-			R_MeshChunk *Grown = M_ArenaAlloc(Arena, ChunkCapacity * sizeof(R_MeshChunk));
-			if (!Grown)
-			{
-				return FALSE; // indices may be partially rewritten
-			}
-			memcpy(Grown, Chunks, UsedCapacity * sizeof(R_MeshChunk));
-			Chunks = Grown;
 		}
 
 		// with Triangles properly partitioned, we can build the Chunks and reorder indices easily
