@@ -33,23 +33,23 @@ static const float PI = 3.14159265359;
 
 float4 PSMain(PSIn input) : SV_Target
 {
-    float3 normal = normalize(input.localPos);
-    float3 irradiance = float3(0.0, 0.0, 0.0);
+    const float3 normal = normalize(input.localPos);
     float3 up = float3(0.0, 1.0, 0.0);
-    float3 right = normalize(cross(up, normal));
+    const float3 right = normalize(cross(up, normal));
     up = normalize(cross(normal, right));
 
-    float sampleDelta = 0.025;
-    float nrSamples = 0.0;
+    const float sampleDelta = 0.025;
     
+    float nrSamples = 0.0;
+    float3 irradiance = float3(0.0, 0.0, 0.0);
     for (float phi = 0.0; phi < 2.0 * PI; phi += sampleDelta)
     {
         for (float theta = 0.0; theta < 0.5 * PI; theta += sampleDelta)
         {
-            float3 tangentSample = float3(sin(theta) * cos(phi), sin(theta) * sin(phi), cos(theta));
-            float3 sampleVec = tangentSample.x * right + tangentSample.y * up + tangentSample.z * normal;
-
-            irradiance += environmentMap.Sample(bilinearSampler, sampleVec).rgb * cos(theta) * sin(theta);
+            const float3 tangentSample = float3(sin(theta) * cos(phi), sin(theta) * sin(phi), cos(theta));
+            const float3 sampleVec = tangentSample.x * right + tangentSample.y * up + tangentSample.z * normal;
+            const float3 sampleClamped = min(environmentMap.Sample(bilinearSampler, sampleVec).rgb, 10.0);
+            irradiance += sampleClamped * cos(theta) * sin(theta);
             nrSamples++;
         }
     }

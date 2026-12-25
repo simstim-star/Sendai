@@ -50,7 +50,7 @@ static VOID CreateCommandSignature(R_Core *Renderer);
 static VOID CreateDrawPipelines(R_Core *Renderer);
 
 static VOID XM_CALLCONV ExtractFrustumPlanes(FXMMATRIX View, CXMMATRIX Proj, XMFLOAT4 OutPlanesWorldSpace[6]);
-static UINT SetDrawCandidates(R_Core *Renderer, CONST S_Scene *Scene);
+static UINT SetDrawCandidates(R_Core *CONST Renderer, CONST S_Scene *CONST Scene);
 
 VOID
 R_GpuCull_Init(R_Core *Renderer)
@@ -497,7 +497,7 @@ ExtractFrustumPlanes(FXMMATRIX View, CXMMATRIX Proj, XMFLOAT4 OutPlanesWorldSpac
 }
 
 static UINT
-SetDrawCandidates(R_Core *Renderer, CONST S_Scene *Scene)
+SetDrawCandidates(R_Core *CONST Renderer, CONST S_Scene *CONST Scene)
 {
 	R_GpuCull *GpuCull = &Renderer->GpuCull;
 	R_DrawData *DrawCandidatesMapped = GpuCull->DrawCandidatesMapped[Renderer->FrameIndex];

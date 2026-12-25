@@ -166,7 +166,7 @@ LoadNodes(R_Core *Renderer, R_Model *Model, cgltf_data *Data, M_Arena *SceneAren
 	R_Mesh *Meshes = M_ArenaAlloc(SceneArena, Data->meshes_count * sizeof(R_Mesh));
 	MeshLookup *MeshMap = NULL;
 
-	for (INT MeshIndex = 0; MeshIndex < Data->meshes_count; MeshIndex++)
+	for (SIZE_T MeshIndex = 0; MeshIndex < Data->meshes_count; MeshIndex++)
 	{
 		cgltf_mesh *MeshData = &Data->meshes[MeshIndex];
 		R_Mesh *CurrentMesh = &Meshes[MeshIndex];

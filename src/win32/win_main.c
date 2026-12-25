@@ -5,10 +5,6 @@
 INT CALLBACK
 wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow)
 {
-	UNREFERENCED_PARAMETER(hInstance);
-	UNREFERENCED_PARAMETER(hPrevInstance);
-	UNREFERENCED_PARAMETER(lpCmdLine);
-	UNREFERENCED_PARAMETER(nCmdShow);
-
+	UNREF_PARAMS(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
 	return S_Run();
 }

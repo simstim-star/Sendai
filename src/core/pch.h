@@ -48,3 +48,5 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <strsafe.h>
+
+#define UNREF_PARAMS(...) (__VA_ARGS__)

@@ -218,6 +218,7 @@ CmdList_RegisterDrawSkybox(R_Core *Renderer, FXMMATRIX View, CXMMATRIX Proj)
 
 	BYTE *Dest = Renderer->SceneDataUploadBufferCpuAddress + Renderer->SceneDataOffset;
 	memcpy(Dest, &SkyboxCB, sizeof(SkyboxCB));
+	D3D12_GPU_VIRTUAL_ADDRESS CBAddress = M_GpuAddress(Renderer->SceneDataUploadBuffer, Renderer->SceneDataOffset);
 
 	CONST UINT64 Size = CB_ALIGN(sizeof(SkyboxCB));
 	Renderer->SceneDataOffset += Size;
@@ -227,7 +228,6 @@ CmdList_RegisterDrawSkybox(R_Core *Renderer, FXMMATRIX View, CXMMATRIX Proj)
 	ID3D12GraphicsCommandList_SetDescriptorHeaps(CmdList, _countof(Heaps), Heaps);
 	ID3D12GraphicsCommandList_SetPipelineState(CmdList, Renderer->PipelineState[ERS_SKYBOX]);
 	ID3D12GraphicsCommandList_SetGraphicsRootSignature(CmdList, Renderer->RootSignSkybox);
-	D3D12_GPU_VIRTUAL_ADDRESS CBAddress = M_GpuAddress(Renderer->SceneDataUploadBuffer, Renderer->SceneDataOffset);
 	ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(CmdList, 0, CBAddress);
 	ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(CmdList, 1, Renderer->Cubemap.GpuSrvHandle);
 	ID3D12GraphicsCommandList_IASetPrimitiveTopology(CmdList, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
